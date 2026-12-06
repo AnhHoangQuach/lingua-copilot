@@ -66,6 +66,17 @@ Workflow `.github/workflows/build.yml` build bản cài cho macOS (Apple Silicon
 
 Nhớ tăng `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` trước khi gắn tag.
 
+## Tính năng
+
+- Nghe người bên kia, chép lời và dịch trực tiếp sang ngôn ngữ của bạn (Soniox).
+- Họp nhiều người: tách từng giọng, đặt tên cho từng người, AI chỉ gợi ý khi câu đó hỏi bạn (gọi tên bạn, hỏi bạn hoặc hỏi cả nhóm).
+- Gợi ý trả lời hiện dần, thẻ đầu tiên hiện ngay khi AI viết xong (Claude API). Hiện thời gian mỗi lần gợi ý và trung vị trong phiên.
+- Hỏi nhanh: gõ "tôi muốn nói là…" bằng tiếng của bạn, nhận câu nói bằng tiếng người kia.
+- Hồ sơ cuộc gọi: lưu sẵn bối cảnh, giọng điệu, ngôn ngữ và từ khoá cho từng kiểu cuộc gọi.
+- Từ khoá chuyên ngành giúp nhận dạng đúng tên người, sản phẩm, thuật ngữ.
+- Tự nối lại khi rớt mạng.
+- Lịch sử cuộc gọi (tự bật trong Cài đặt): xem lại, tóm tắt kèm việc cần làm bằng AI, xuất Markdown vào thư mục Tải về.
+
 ## Giao diện
 
 - Màn hình chính chia đôi: bên trái là hội thoại (lời gốc và bản dịch), bên phải là gợi ý trả lời có nút Chép. Cửa sổ hẹp thì hai phần xếp dọc.
