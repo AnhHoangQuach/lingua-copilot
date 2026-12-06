@@ -25,6 +25,9 @@ pub struct SuggestResult {
     /// The turn this answers; set by the app, not by the model.
     #[serde(default)]
     pub turn_id: u64,
+    /// Milliseconds from the request to the answer; set by the app.
+    #[serde(default)]
+    pub latency_ms: u64,
 }
 
 fn yes() -> bool {

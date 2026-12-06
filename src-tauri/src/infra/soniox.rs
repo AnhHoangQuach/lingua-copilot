@@ -27,6 +27,8 @@ pub fn config_message(
     language_hints: &[String],
     translate_to: Option<&str>,
     diarize: bool,
+    terms: &[String],
+    context_text: &str,
 ) -> Value {
     let mut cfg = json!({
         // Deprecated in favour of the Authorization header (sent too); kept for older servers.
@@ -41,6 +43,24 @@ pub fn config_message(
     });
     if diarize {
         cfg["enable_speaker_diarization"] = json!(true);
+    }
+    let terms: Vec<&str> = terms
+        .iter()
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+        .take(300)
+        .collect();
+    // Soniox caps the whole context at about 10,000 characters.
+    let text: String = context_text.trim().chars().take(3000).collect();
+    if !terms.is_empty() || !text.is_empty() {
+        let mut ctx = json!({});
+        if !terms.is_empty() {
+            ctx["terms"] = json!(terms);
+        }
+        if !text.is_empty() {
+            ctx["text"] = json!(text);
+        }
+        cfg["context"] = ctx;
     }
     if !language_hints.is_empty() {
         cfg["language_hints"] = json!(language_hints);
@@ -140,6 +160,8 @@ fn open(
         language_hints,
         translate_to,
         diarize,
+        terms,
+        context_text,
     } = opts;
     let (tx, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
     runtime.spawn(async move {
@@ -167,6 +189,8 @@ fn open(
             &language_hints,
             translate_to.as_deref(),
             diarize,
+            &terms,
+            &context_text,
         );
         if sink.send(Message::Text(cfg.to_string())).await.is_err() {
             return on_event(SpeechEvent::Error(
@@ -268,13 +292,16 @@ mod tests {
 
     #[test]
     fn config_has_translation_and_format() {
-        let c = config_message("k", 16000, &["ja".into()], Some("vi"), true);
+        let c = config_message("k", 16000, &["ja".into()], Some("vi"), true, &["Kubernetes".into(), " ".into()], "Phỏng vấn backend");
+        assert_eq!(c["context"]["terms"], json!(["Kubernetes"]));
+        assert_eq!(c["context"]["text"], "Phỏng vấn backend");
         assert_eq!(c["enable_speaker_diarization"], true);
         assert_eq!(c["model"], MODEL);
         assert_eq!(c["audio_format"], "pcm_s16le");
         assert_eq!(c["translation"]["target_language"], "vi");
         assert_eq!(c["language_hints"][0], "ja");
-        let plain = config_message("k", 16000, &[], None, false);
+        let plain = config_message("k", 16000, &[], None, false, &[], "  ");
+        assert!(plain.get("context").is_none());
         assert!(plain.get("translation").is_none());
         assert!(plain.get("enable_speaker_diarization").is_none());
     }

@@ -43,6 +43,8 @@ pub struct Settings {
     /// Names people call the user by, e.g. "Hoàng, Hoang". Helps tell
     /// whether a question in a group call is meant for them.
     pub my_name: String,
+    /// Names, products and jargon speech recognition should not mis-hear.
+    pub vocabulary: Vec<String>,
     /// In group calls, only show suggestions when a turn is meant for the user.
     pub only_when_addressed: bool,
     pub always_on_top: bool,
@@ -69,6 +71,7 @@ impl Default for Settings {
             auto_suggest: true,
             my_name: String::new(),
             only_when_addressed: true,
+            vocabulary: Vec::new(),
             always_on_top: true,
             hide_from_screen_share: true,
         }

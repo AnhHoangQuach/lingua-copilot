@@ -107,12 +107,16 @@ impl Copilot {
                     language_hints: settings.their_languages.clone(),
                     translate_to: Some(settings.my_language.clone()),
                     diarize: true,
+                    terms: settings.vocabulary.clone(),
+                    context_text: settings.persona.clone(),
                 },
                 Speaker::Me => StreamOptions {
                     api_key: settings.soniox_key.clone(),
                     language_hints: vec![settings.my_language.clone()],
                     translate_to: None,
                     diarize: false,
+                    terms: settings.vocabulary.clone(),
+                    context_text: settings.persona.clone(),
                 },
             };
             let me = Arc::downgrade(self);
@@ -226,10 +230,12 @@ impl Copilot {
         }
         self.deps.presenter.suggest_loading();
         let me = self.clone();
+        let started = std::time::Instant::now();
         let task = self.deps.runtime.spawn(async move {
             match me.deps.suggester.suggest(&turns, &settings).await {
                 Ok(mut result) => {
                     result.turn_id = turn_id;
+                    result.latency_ms = started.elapsed().as_millis() as u64;
                     if settings.only_when_addressed && !result.addressed_to_me {
                         result.suggestions.clear();
                     }
@@ -333,6 +339,7 @@ mod tests {
                     addressed_to_me: addressed,
                     addressed_reason: String::new(),
                     turn_id: 0,
+                    latency_ms: 0,
                     suggestions: vec![Suggestion {
                         intent: "chào".into(),
                         reply: "Hi!".into(),

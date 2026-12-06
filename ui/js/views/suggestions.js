@@ -6,6 +6,17 @@ import { showSuggestions } from './compact.js';
 import { markAddressed } from './transcript.js';
 
 const EMPTY = 'Gợi ý sẽ hiện ở đây sau khi người kia nói xong.';
+const latencies = []; // this session's answer times, for the median
+
+const secs = (ms) => (ms / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 });
+
+function timing(ms) {
+  if (!ms) return '';
+  latencies.push(ms);
+  const sorted = [...latencies].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  return ` · ${secs(ms)} giây${latencies.length > 2 ? ` (trung vị ${secs(median)})` : ''}`;
+}
 
 export async function copyReply(text, btn) {
   await api.copyText(text);
@@ -35,7 +46,7 @@ export function renderSuggestions(result) {
     return false;
   }
   $('suggestions').classList.remove('stale');
-  $('suggestStatus').textContent = result.heard_language ? `· cho câu ${langLabel(result.heard_language)}` : '';
+  $('suggestStatus').textContent = (result.heard_language ? `· cho câu ${langLabel(result.heard_language)}` : '') + timing(result.latency_ms);
   const box = $('suggestions');
   box.innerHTML = '';
   result.suggestions.forEach((s, i) => {

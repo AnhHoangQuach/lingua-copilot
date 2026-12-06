@@ -43,6 +43,10 @@ pub struct StreamOptions {
     pub translate_to: Option<String>,
     /// Tell different voices apart (for the other people in a group call).
     pub diarize: bool,
+    /// Words to recognize exactly: names, products, jargon.
+    pub terms: Vec<String>,
+    /// Free-form background about the call, to help recognition.
+    pub context_text: String,
 }
 
 pub trait SpeechToText: Send + Sync {

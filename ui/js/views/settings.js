@@ -20,6 +20,7 @@ function readForm(form) {
     if (input.type === 'radio') { if (input.checked) data[input.name] = input.value; }
     else if (input.type === 'checkbox') data[input.name] = input.checked;
     else if (input.name === 'numSuggestions') data[input.name] = Math.max(1, Math.min(5, Number(input.value) || 3));
+    else if (input.name === 'vocabulary') data[input.name] = input.value.split(/[\n,]+/).map((x) => x.trim()).filter(Boolean);
     else if (input.name === 'theirLanguages') data[input.name] = input.value.split(/[,\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
     else data[input.name] = input.value.trim();
   }
@@ -31,7 +32,7 @@ function writeForm(form, s) {
     const input = form.elements[k];
     if (!input) continue;
     if (input.type === 'checkbox') input.checked = !!v;
-    else if (Array.isArray(v)) input.value = v.join(', ');
+    else if (Array.isArray(v)) input.value = v.join(k === 'vocabulary' ? '\n' : ', ');
     else input.value = v;
   }
 }
