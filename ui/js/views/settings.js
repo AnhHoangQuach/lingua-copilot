@@ -15,7 +15,8 @@ function readForm(form) {
   const data = {};
   for (const input of form.elements) {
     if (!input.name) continue;
-    if (input.type === 'checkbox') data[input.name] = input.checked;
+    if (input.type === 'radio') { if (input.checked) data[input.name] = input.value; }
+    else if (input.type === 'checkbox') data[input.name] = input.checked;
     else if (input.name === 'numSuggestions') data[input.name] = Math.max(1, Math.min(5, Number(input.value) || 3));
     else if (input.name === 'theirLanguages') data[input.name] = input.value.split(/[,\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
     else data[input.name] = input.value.trim();
@@ -35,7 +36,7 @@ function writeForm(form, s) {
 
 // Show only the fields of the chosen AI provider.
 function showProviderFields() {
-  const p = $('provider').value;
+  const p = $('settingsForm').elements.provider.value;
   document.querySelectorAll('.provider-box').forEach((box) => {
     box.hidden = !box.dataset.provider.split(' ').includes(p);
   });
@@ -91,7 +92,7 @@ export async function initSettings() {
   fillLangSelects();
   $('btnSettings').addEventListener('click', openSettings);
   $('btnBack').addEventListener('click', closeSettings);
-  $('provider').addEventListener('change', showProviderFields);
+  document.querySelectorAll('input[name=provider]').forEach((r) => r.addEventListener('change', showProviderFields));
   $('btnModels').addEventListener('click', loadModels);
   $('btnTry').addEventListener('click', tryProvider);
   $('settingsForm').addEventListener('submit', async (e) => {

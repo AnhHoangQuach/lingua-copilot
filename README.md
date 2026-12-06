@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="Lingua Copilot" width="420" /></p>
+
 # Lingua Copilot
 
 Ứng dụng desktop nhẹ (Windows, macOS, Linux) chạy cạnh cuộc gọi video (Zoom, Google Meet, Teams, Discord...). App nghe người bên kia nói, hiện ngay bản dịch sang ngôn ngữ của bạn và gợi ý vài câu trả lời tự nhiên bằng ngôn ngữ người kia đang dùng, kèm nghĩa và cách đọc.

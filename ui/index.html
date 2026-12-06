@@ -2,135 +2,181 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-    <title>Lingua Copilot</title>
+  <title>Lingua Copilot</title>
   <link rel="stylesheet" href="styles/app.css" />
 </head>
 <body>
+  <!-- Inline icon set: one stroke style everywhere. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3c.4 4.2 1.8 5.6 6 6-4.2.4-5.6 1.8-6 6-.4-4.2-1.8-5.6-6-6 4.2-.4 5.6-1.8 6-6Z"/><path d="M19 15c.2 1.6.8 2.2 2.4 2.4-1.6.2-2.2.8-2.4 2.4-.2-1.6-.8-2.2-2.4-2.4 1.6-.2 2.2-.8 2.4-2.4Z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+    <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
+  </svg>
+
   <header class="bar">
-    <div class="brand"><span id="statusDot" class="dot"></span><strong>Lingua Copilot</strong></div>
+    <div class="brand">
+      <img src="assets/logo.png" class="logo" alt="" />
+      <span class="wordmark">Lingua<em>Copilot</em></span>
+    </div>
     <div class="bar-actions">
-      <button id="btnSettings" class="icon" title="Cài đặt">⚙</button>
+      <span id="statusDot" class="status" title="Trạng thái nghe">
+        <span class="wave"><i></i><i></i><i></i><i></i></span><span class="status-text">Chờ</span>
+      </span>
+      <button id="btnSettings" class="icon-btn" title="Cài đặt"><svg><use href="#i-gear"/></svg></button>
     </div>
   </header>
 
   <main id="viewMain">
-    <section id="setupPanel" class="panel">
-      <label class="field">
-        <span>Nghe người bên kia từ</span>
-        <div class="row-inline"><select id="themSource"></select><button id="btnRefresh" class="icon" title="Làm mới danh sách">↻</button></div>
-        <small id="themHint" class="hint"></small>
+    <section id="setupPanel" class="panel setup">
+      <div class="source-row">
+        <span class="source-icon"><svg><use href="#i-speaker"/></svg></span>
+        <label class="field grow">
+          <span>Nghe người bên kia từ</span>
+          <div class="row-inline"><select id="themSource"></select><button id="btnRefresh" class="icon-btn" title="Làm mới danh sách"><svg><use href="#i-refresh"/></svg></button></div>
+        </label>
+      </div>
+      <small id="themHint" class="hint"></small>
+
+      <label class="switch">
+        <input type="checkbox" id="useMic" /><span class="track"></span>
+        <span>Nghe cả micro của tôi<br /><small class="hint">Giúp gợi ý bám sát những gì tôi đã nói</small></span>
       </label>
-      <label class="check">
-        <input type="checkbox" id="useMic" />
-        <span>Nghe cả micro của tôi (giúp gợi ý bám sát những gì tôi đã nói)</span>
-      </label>
-      <label class="field" id="micField" hidden>
-        <span>Micro</span>
-        <select id="micSource"></select>
-      </label>
-      <small class="hint">Nên dùng tai nghe để micro không thu lại tiếng của người kia.</small>
+      <div class="source-row" id="micField" hidden>
+        <span class="source-icon"><svg><use href="#i-mic"/></svg></span>
+        <label class="field grow"><span>Micro</span><select id="micSource"></select></label>
+      </div>
     </section>
 
-    <div class="controls">
-      <button id="btnStart" class="primary">Bắt đầu nghe</button>
-      <button id="btnSuggest" disabled title="Ctrl/Cmd + Shift + Enter">Gợi ý ngay</button>
-      <button id="btnClear" class="ghost" title="Xoá hội thoại">Xoá</button>
+    <div class="actions">
+      <button id="btnStart" class="cta"><span class="cta-dot"></span><span class="cta-label">Bắt đầu nghe</span></button>
+      <button id="btnSuggest" class="soft" disabled title="Ctrl/Cmd + Shift + Enter"><svg><use href="#i-spark"/></svg>Gợi ý ngay</button>
+      <button id="btnClear" class="icon-btn" title="Xoá hội thoại"><svg><use href="#i-trash"/></svg></button>
     </div>
 
     <div id="errorBox" class="error" hidden></div>
 
-    <section class="panel transcript-panel">
-      <h2>Hội thoại</h2>
+    <section class="panel">
+      <h2 class="section-title">Hội thoại</h2>
       <div id="transcript" class="transcript"><p class="empty">Bấm "Bắt đầu nghe" khi cuộc gọi bắt đầu.</p></div>
       <div id="liveThem" class="live" hidden></div>
     </section>
 
     <section class="panel">
-      <h2>Gợi ý trả lời <span id="suggestStatus" class="muted"></span></h2>
+      <h2 class="section-title">Gợi ý trả lời <span id="suggestStatus" class="title-note"></span></h2>
       <div id="suggestions" class="suggestions"><p class="empty">Gợi ý sẽ hiện ở đây sau khi người kia nói xong.</p></div>
     </section>
+
+    <footer class="keys">
+      <span><kbd>⌥</kbd><kbd>1–5</kbd> chép gợi ý</span>
+      <span><kbd>⌘/Ctrl</kbd><kbd>⇧</kbd><kbd>Space</kbd> ẩn/hiện</span>
+    </footer>
   </main>
 
   <main id="viewSettings" hidden>
-    <form id="settingsForm" class="panel settings">
-      <h2>Cài đặt</h2>
-      <label class="field"><span>Soniox API key (nhận dạng giọng nói và dịch trực tiếp)</span>
-        <input type="password" name="sonioxKey" autocomplete="off" /></label>
-
-      <label class="field"><span>AI gợi ý câu trả lời</span>
-        <select name="provider" id="provider">
-          <option value="anthropic">Claude API (Anthropic key)</option>
-          <option value="openai_compatible">Model local (Ollama, LM Studio…) hoặc API kiểu OpenAI</option>
-          <option value="claude_code">Claude Code trên máy này (dùng gói Claude đã đăng nhập)</option>
-          <option value="codex">Codex trên máy này (dùng gói ChatGPT đã đăng nhập)</option>
-        </select></label>
-
-      <div class="provider-box" data-provider="anthropic">
-        <label class="field"><span>Anthropic API key</span>
-          <input type="password" name="anthropicKey" placeholder="sk-ant-..." autocomplete="off" /></label>
-        <label class="field"><span>Model Claude</span>
-          <select name="model">
-            <option value="claude-opus-5-5">Claude Opus 5.5 (chất lượng cao nhất)</option>
-            <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (nhanh hơn)</option>
-            <option value="claude-haiku-5-5">Claude Haiku 5.5 (nhanh nhất, rẻ nhất)</option>
-          </select></label>
+    <form id="settingsForm" class="settings">
+      <div class="settings-head">
+        <button type="button" id="btnBack" class="icon-btn" title="Quay lại"><svg><use href="#i-back"/></svg></button>
+        <h1>Cài đặt</h1>
       </div>
 
-      <div class="provider-box" data-provider="openai_compatible" hidden>
-        <label class="field"><span>Địa chỉ API</span>
-          <input name="localBaseUrl" list="baseUrlPresets" placeholder="http://localhost:11434/v1" /></label>
-        <datalist id="baseUrlPresets">
-          <option value="http://localhost:11434/v1">Ollama</option>
-          <option value="http://localhost:1234/v1">LM Studio</option>
-          <option value="http://localhost:8080/v1">llama.cpp server</option>
-          <option value="https://api.openai.com/v1">OpenAI</option>
-        </datalist>
-        <label class="field"><span>Model</span>
-          <div class="row-inline">
-            <input name="localModel" list="localModels" placeholder="VD: qwen3:8b, gemma3:12b" />
-            <button type="button" id="btnModels" class="ghost icon" title="Tải danh sách model từ máy chủ">↻</button>
-          </div></label>
-        <datalist id="localModels"></datalist>
-        <label class="field"><span>API key (để trống với Ollama, LM Studio)</span>
-          <input type="password" name="localApiKey" autocomplete="off" /></label>
-        <small class="hint">Model 7–14B chạy tốt trên máy có 16 GB RAM. Model càng nhỏ gợi ý càng nhanh nhưng kém tự nhiên hơn.</small>
-      </div>
+      <section class="panel">
+        <h2 class="section-title">Nhận dạng giọng nói</h2>
+        <label class="field"><span>Soniox API key</span>
+          <input type="password" name="sonioxKey" autocomplete="off" placeholder="Dán key từ Soniox Console" /></label>
+        <small class="hint">Soniox nghe, chép lời và dịch trực tiếp những gì người kia nói.</small>
+      </section>
 
-      <div class="provider-box" data-provider="claude_code codex" hidden>
-        <label class="field"><span>Model (để trống để dùng mặc định của công cụ)</span>
-          <input name="cliModel" placeholder="VD: sonnet, haiku, gpt-5.5" /></label>
-        <small class="hint">Cần cài và đăng nhập công cụ trong Terminal trước (<code>claude</code> hoặc <code>codex</code>). Không cần API key, nhưng mỗi lần gợi ý chậm hơn vài giây vì phải khởi động công cụ.</small>
-      </div>
+      <section class="panel">
+        <h2 class="section-title">AI gợi ý câu trả lời</h2>
+        <div class="tiles" role="radiogroup">
+          <label class="tile"><input type="radio" name="provider" value="anthropic" />
+            <b>Claude API</b><small>Nhanh, chất lượng cao. Cần API key.</small></label>
+          <label class="tile"><input type="radio" name="provider" value="openai_compatible" />
+            <b>Model local</b><small>Ollama, LM Studio… Miễn phí, chạy trên máy.</small></label>
+          <label class="tile"><input type="radio" name="provider" value="claude_code" />
+            <b>Claude Code</b><small>Dùng gói Claude đã đăng nhập.</small></label>
+          <label class="tile"><input type="radio" name="provider" value="codex" />
+            <b>Codex</b><small>Dùng gói ChatGPT đã đăng nhập.</small></label>
+        </div>
 
-      <div class="controls try-row">
-        <button type="button" id="btnTry" class="ghost">Thử AI này</button>
-        <span id="tryStatus" class="hint"></span>
-      </div>
+        <div class="provider-box" data-provider="anthropic">
+          <label class="field"><span>Anthropic API key</span>
+            <input type="password" name="anthropicKey" placeholder="sk-ant-..." autocomplete="off" /></label>
+          <label class="field"><span>Model</span>
+            <select name="model">
+              <option value="claude-opus-5-5">Claude Opus 5.5 · chất lượng cao nhất</option>
+              <option value="claude-sonnet-5-5">Claude Sonnet 5.5 · nhanh hơn</option>
+              <option value="claude-haiku-5-5">Claude Haiku 5.5 · nhanh nhất, rẻ nhất</option>
+            </select></label>
+        </div>
 
-      <div class="row">
-        <label class="field"><span>Ngôn ngữ của tôi</span>
-          <select name="myLanguage" class="lang"></select></label>
-        <label class="field"><span>Trả lời bằng</span>
-          <select name="replyLanguage" class="lang lang-auto"></select></label>
+        <div class="provider-box" data-provider="openai_compatible" hidden>
+          <label class="field"><span>Địa chỉ API</span>
+            <input name="localBaseUrl" list="baseUrlPresets" placeholder="http://localhost:11434/v1" /></label>
+          <datalist id="baseUrlPresets">
+            <option value="http://localhost:11434/v1">Ollama</option>
+            <option value="http://localhost:1234/v1">LM Studio</option>
+            <option value="http://localhost:8080/v1">llama.cpp server</option>
+            <option value="https://api.openai.com/v1">OpenAI</option>
+          </datalist>
+          <label class="field"><span>Model</span>
+            <div class="row-inline">
+              <input name="localModel" list="localModels" placeholder="VD: qwen3:8b, gemma3:12b" />
+              <button type="button" id="btnModels" class="icon-btn" title="Tải danh sách model từ máy chủ"><svg><use href="#i-refresh"/></svg></button>
+            </div></label>
+          <datalist id="localModels"></datalist>
+          <label class="field"><span>API key <small class="hint">· để trống với Ollama, LM Studio</small></span>
+            <input type="password" name="localApiKey" autocomplete="off" /></label>
+          <small class="hint">Model 7–14B chạy tốt trên máy 16 GB RAM. Model càng nhỏ gợi ý càng nhanh nhưng kém tự nhiên hơn.</small>
+        </div>
+
+        <div class="provider-box" data-provider="claude_code codex" hidden>
+          <label class="field"><span>Model <small class="hint">· để trống để dùng mặc định</small></span>
+            <input name="cliModel" placeholder="VD: sonnet, haiku, gpt-5.5" /></label>
+          <small class="hint">Cài và đăng nhập công cụ trong Terminal trước (<code>claude</code> hoặc <code>codex</code>). Không cần API key, nhưng mỗi lần gợi ý chậm hơn vài giây.</small>
+        </div>
+
+        <div class="try-row">
+          <button type="button" id="btnTry" class="soft"><svg><use href="#i-spark"/></svg>Thử AI này</button>
+          <span id="tryStatus" class="hint"></span>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2 class="section-title">Ngôn ngữ và văn phong</h2>
+        <div class="row">
+          <label class="field"><span>Ngôn ngữ của tôi</span>
+            <select name="myLanguage" class="lang"></select></label>
+          <label class="field"><span>Trả lời bằng</span>
+            <select name="replyLanguage" class="lang lang-auto"></select></label>
+        </div>
+        <label class="field"><span>Người kia thường nói <small class="hint">· mã ngôn ngữ, cách nhau dấu phẩy</small></span>
+          <input name="theirLanguages" placeholder="ja, en" /></label>
+        <label class="field"><span>Bối cảnh cuộc gọi</span>
+          <textarea name="persona" rows="3" placeholder="VD: Tôi là kỹ sư phần mềm, đang phỏng vấn với công ty Nhật cho vị trí backend."></textarea></label>
+        <div class="row">
+          <label class="field"><span>Giọng điệu</span>
+            <input name="tone" placeholder="tự nhiên, lịch sự" /></label>
+          <label class="field small"><span>Số gợi ý</span>
+            <input name="numSuggestions" type="number" min="1" max="5" /></label>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2 class="section-title">Cửa sổ</h2>
+        <label class="switch"><input type="checkbox" name="autoSuggest" /><span class="track"></span><span>Tự gợi ý mỗi khi người kia nói xong</span></label>
+        <label class="switch"><input type="checkbox" name="alwaysOnTop" /><span class="track"></span><span>Luôn nổi trên các cửa sổ khác</span></label>
+        <label class="switch"><input type="checkbox" name="hideFromScreenShare" /><span class="track"></span><span>Ẩn khi chia sẻ màn hình <small class="hint">· Windows, macOS</small></span></label>
+      </section>
+
+      <div class="save-bar">
+        <small class="hint">Key được lưu trong kho khoá của hệ điều hành, chỉ trên máy này.</small>
+        <button type="submit" class="cta"><span class="cta-label">Lưu</span></button>
       </div>
-      <label class="field"><span>Người kia thường nói (mã ngôn ngữ, cách nhau dấu phẩy, để trống nếu không rõ)</span>
-        <input name="theirLanguages" placeholder="ja, en" /></label>
-      <label class="field"><span>Bối cảnh (tôi là ai, cuộc gọi về chuyện gì)</span>
-        <textarea name="persona" rows="3" placeholder="VD: Tôi là kỹ sư phần mềm, đang phỏng vấn với công ty Nhật cho vị trí backend."></textarea></label>
-      <div class="row">
-        <label class="field"><span>Giọng điệu</span>
-          <input name="tone" placeholder="tự nhiên, lịch sự" /></label>
-        <label class="field small"><span>Số gợi ý</span>
-          <input name="numSuggestions" type="number" min="1" max="5" /></label>
-      </div>
-      <label class="check"><input type="checkbox" name="autoSuggest" /><span>Tự gợi ý mỗi khi người kia nói xong</span></label>
-      <label class="check"><input type="checkbox" name="alwaysOnTop" /><span>Luôn nổi trên các cửa sổ khác</span></label>
-      <label class="check"><input type="checkbox" name="hideFromScreenShare" /><span>Ẩn cửa sổ này khi chia sẻ màn hình (Windows, macOS)</span></label>
-      <div class="controls">
-        <button type="submit" class="primary">Lưu</button>
-        <button type="button" id="btnBack" class="ghost">Quay lại</button>
-      </div>
-      <small class="hint">Key được mã hoá bằng kho khoá của hệ điều hành và chỉ lưu trên máy này.</small>
     </form>
   </main>
 

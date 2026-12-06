@@ -10,7 +10,7 @@ export function renderSuggestions(result) {
   result.suggestions.forEach((s, i) => {
     const card = el('div', 'card');
     card.title = `Bấm để sao chép (Alt+${i + 1})`;
-    card.append(el('div', 'intent', `${i + 1}. ${s.intent}`));
+    card.append(el('div', 'intent', s.intent));
     card.append(el('div', 'reply', s.reply));
     if (s.pronunciation) card.append(el('div', 'pron', s.pronunciation));
     card.append(el('div', 'meaning', s.meaning));

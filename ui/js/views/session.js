@@ -12,8 +12,9 @@ export const isListening = () => listening;
 export function setListening(on) {
   listening = on;
   $('statusDot').classList.toggle('on', on);
+  $('statusDot').querySelector('.status-text').textContent = on ? 'Đang nghe' : 'Chờ';
   const b = $('btnStart');
-  b.textContent = on ? 'Dừng nghe' : 'Bắt đầu nghe';
+  b.querySelector('.cta-label').textContent = on ? 'Dừng nghe' : 'Bắt đầu nghe';
   b.classList.toggle('stop', on);
   $('btnSuggest').disabled = !on;
   $('setupPanel').hidden = on;
