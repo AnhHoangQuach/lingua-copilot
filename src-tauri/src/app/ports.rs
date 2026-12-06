@@ -2,7 +2,8 @@
 //! the driven ports, `interface` implements `Presenter` and drives `Copilot`.
 
 use crate::domain::audio::SourceList;
-use crate::domain::conversation::Snapshot;
+use crate::domain::conversation::{Snapshot, Turn};
+use crate::domain::history::{CallListItem, CallRecord, CallSummary};
 use crate::domain::settings::Settings;
 use crate::domain::suggestion::{SuggestRequest, SuggestResult};
 use crate::domain::transcript::SpeechEvent;
@@ -64,6 +65,23 @@ pub trait ReplySuggester: Send + Sync {
         settings: &'a Settings,
         partial: PartialSink,
     ) -> BoxFuture<'a, Result<SuggestResult, String>>;
+}
+
+/// Writes a summary of a finished call.
+pub trait Summarizer: Send + Sync {
+    fn summarize<'a>(
+        &'a self,
+        turns: &'a [Turn],
+        settings: &'a Settings,
+    ) -> BoxFuture<'a, Result<CallSummary, String>>;
+}
+
+/// Past calls on this computer.
+pub trait HistoryStore: Send + Sync {
+    fn save(&self, record: &CallRecord) -> Result<(), String>;
+    fn list(&self) -> Vec<CallListItem>;
+    fn load(&self, id: &str) -> Result<CallRecord, String>;
+    fn delete(&self, id: &str) -> Result<(), String>;
 }
 
 /// Models offered by an OpenAI-compatible server (Ollama, LM Studio…).

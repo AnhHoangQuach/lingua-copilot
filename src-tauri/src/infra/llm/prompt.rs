@@ -142,15 +142,83 @@ pub fn build_user_message(req: &SuggestRequest, s: &Settings) -> String {
     lines.join("\n")
 }
 
-/// Read the model's JSON answer. Tolerates code fences or text around the
-/// object, which local models sometimes add.
-pub fn parse_suggestions(text: &str, who: &str) -> Result<SuggestResult, String> {
+/// One request to a model: instructions, the message, and the JSON shape of
+/// the answer. Every provider takes this and hands back the JSON.
+pub struct Prompt {
+    pub system: String,
+    pub user: String,
+    pub schema: Value,
+    /// Schema name, for servers that ask for one.
+    pub name: &'static str,
+}
+
+impl Prompt {
+    /// Instructions, schema and message in one text, for tools that take one prompt.
+    pub fn single(&self) -> String {
+        format!(
+            "{}\n\nAnswer with only one JSON object matching this JSON Schema, no other text:\n{}\n\n{}",
+            self.system, self.schema, self.user
+        )
+    }
+}
+
+pub fn reply_prompt(req: &SuggestRequest, s: &Settings) -> Prompt {
+    Prompt {
+        system: SYSTEM_PROMPT.to_string(),
+        user: build_user_message(req, s),
+        schema: output_schema(),
+        name: "reply_suggestions",
+    }
+}
+
+const SUMMARY_PROMPT: &str = "You summarize a finished call for the user. The transcript comes from speech recognition: THEM lines are the other people (with names or speaker numbers when known), ME lines are the user. Read through obvious mis-hearings. Write in the user's language. Be factual: only what was said, nothing invented.";
+
+pub fn summary_prompt(turns: &[Turn], s: &Settings) -> Prompt {
+    let my_lang = lang_name(&s.my_language).unwrap_or("Tiếng Việt");
+    let mut user = format!("Write the summary in: {my_lang}\n");
+    if !s.persona.trim().is_empty() {
+        user.push_str(&format!("About me and this call: {}\n", s.persona.trim()));
+    }
+    user.push_str(&format!(
+        "\n<transcript>\n{}\n</transcript>",
+        format_transcript(turns)
+    ));
+    Prompt {
+        system: SUMMARY_PROMPT.to_string(),
+        user,
+        schema: json!({
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "A short title for the call, under 8 words"},
+                "summary": {"type": "string", "description": "What the call was about and what was decided, 3-6 sentences"},
+                "action_items": {"type": "array", "items": {"type": "string"}, "description": "Follow-ups, each starting with who does it; empty if none"}
+            },
+            "required": ["title", "summary", "action_items"],
+            "additionalProperties": false
+        }),
+        name: "call_summary",
+    }
+}
+
+/// Pull the JSON object out of a model's text. Tolerates code fences or text
+/// around it, which local models sometimes add.
+pub fn parse_json(text: &str, who: &str) -> Result<Value, String> {
     let t = text.trim();
     let json = match (t.find('{'), t.rfind('}')) {
         (Some(a), Some(b)) if b > a => &t[a..=b],
         _ => t,
     };
     serde_json::from_str(json).map_err(|e| format!("Kết quả từ {who} không đọc được: {e}"))
+}
+
+/// Read a JSON answer into a type.
+pub fn read_answer<T: serde::de::DeserializeOwned>(v: Value, who: &str) -> Result<T, String> {
+    serde_json::from_value(v).map_err(|e| format!("Kết quả từ {who} không đọc được: {e}"))
+}
+
+#[cfg(test)]
+pub fn parse_suggestions(text: &str, who: &str) -> Result<SuggestResult, String> {
+    read_answer(parse_json(text, who)?, who)
 }
 
 /// Read an answer that is still streaming in: everything up to the last
@@ -188,15 +256,6 @@ pub fn parse_partial(text: &str) -> Option<SuggestResult> {
     let mut r: SuggestResult = serde_json::from_str(&format!("{}]}}", &text[start..end])).ok()?;
     r.partial = true;
     Some(r)
-}
-
-/// The instructions plus the schema, for providers that only take one prompt.
-pub fn single_prompt(req: &SuggestRequest, s: &Settings) -> String {
-    format!(
-        "{SYSTEM_PROMPT}\n\nAnswer with only one JSON object matching this JSON Schema, no other text:\n{}\n\n{}",
-        output_schema(),
-        build_user_message(req, s)
-    )
 }
 
 #[cfg(test)]

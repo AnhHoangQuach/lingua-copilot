@@ -58,6 +58,8 @@ pub struct Settings {
     pub my_name: String,
     /// Names, products and jargon speech recognition should not mis-hear.
     pub vocabulary: Vec<String>,
+    /// Keep each finished call (transcript, later a summary) on this computer.
+    pub save_history: bool,
     pub profiles: Vec<Profile>,
     /// Name of the profile in use; empty when none.
     pub active_profile: String,
@@ -88,6 +90,7 @@ impl Default for Settings {
             my_name: String::new(),
             only_when_addressed: true,
             vocabulary: Vec::new(),
+            save_history: false,
             profiles: Vec::new(),
             active_profile: String::new(),
             always_on_top: true,

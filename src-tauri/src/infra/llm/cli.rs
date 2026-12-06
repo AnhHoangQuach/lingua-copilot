@@ -2,11 +2,8 @@
 //! the plan the user is signed in with, so no API key is needed, but each call
 //! starts a process and is slower than calling an API.
 
-use super::prompt::{
-    build_user_message, output_schema, parse_suggestions, single_prompt, SYSTEM_PROMPT,
-};
+use super::prompt::{parse_json, Prompt};
 use crate::domain::settings::Settings;
-use crate::domain::suggestion::{SuggestRequest, SuggestResult};
 use serde_json::Value;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -93,6 +90,7 @@ fn unique_name(prefix: &str) -> String {
 pub fn args(
     tool: Tool,
     s: &Settings,
+    p: &Prompt,
     schema_file: &Path,
     answer_file: &Path,
     dir: &Path,
@@ -103,9 +101,9 @@ pub fn args(
             for x in ["-p", "--output-format", "json", "--json-schema"] {
                 a.push(x.into());
             }
-            a.push(output_schema().to_string().into());
+            a.push(p.schema.to_string().into());
             a.push("--system-prompt".into());
-            a.push(SYSTEM_PROMPT.into());
+            a.push(p.system.clone().into());
             // A plain question: no tools, no MCP servers, no skills, nothing saved.
             for x in [
                 "--tools",
@@ -146,7 +144,7 @@ pub fn args(
 }
 
 /// Claude Code prints one JSON object; the answer is in `structured_output`.
-pub fn read_claude_output(stdout: &str) -> Result<SuggestResult, String> {
+pub fn read_claude_output(stdout: &str) -> Result<Value, String> {
     let v: Value = serde_json::from_str(stdout.trim()).map_err(|_| {
         format!(
             "Claude Code trả về kết quả lạ: {}",
@@ -154,19 +152,18 @@ pub fn read_claude_output(stdout: &str) -> Result<SuggestResult, String> {
         )
     })?;
     if let Some(out) = v.get("structured_output").filter(|o| !o.is_null()) {
-        return serde_json::from_value(out.clone())
-            .map_err(|e| format!("Kết quả từ Claude Code không đọc được: {e}"));
+        return Ok(out.clone());
     }
     let msg = v["result"].as_str().unwrap_or("không có kết quả");
     Err(format!("Claude Code: {msg}"))
 }
 
-pub async fn suggest(
+pub async fn complete(
     tool: Tool,
-    req: &SuggestRequest,
+    p: &Prompt,
     s: &Settings,
     work_dir: &Path,
-) -> Result<SuggestResult, String> {
+) -> Result<Value, String> {
     let path = search_path();
     let program = find_program(tool.program(), &path).ok_or_else(|| {
         format!(
@@ -182,17 +179,17 @@ pub async fn suggest(
     let schema_file = work_dir.join(format!("{id}.schema.json"));
     let answer_file = work_dir.join(format!("{id}.answer.json"));
     let stdin_text = match tool {
-        Tool::ClaudeCode => build_user_message(req, s),
+        Tool::ClaudeCode => p.user.clone(),
         Tool::Codex => {
-            tokio::fs::write(&schema_file, output_schema().to_string())
+            tokio::fs::write(&schema_file, p.schema.to_string())
                 .await
                 .map_err(|e| e.to_string())?;
-            single_prompt(req, s)
+            p.single()
         }
     };
 
     let mut cmd = Command::new(&program);
-    cmd.args(args(tool, s, &schema_file, &answer_file, work_dir))
+    cmd.args(args(tool, s, p, &schema_file, &answer_file, work_dir))
         .current_dir(work_dir)
         .env("PATH", &path)
         .stdin(Stdio::piped())
@@ -208,7 +205,7 @@ pub async fn suggest(
         (Ok(_), Tool::Codex) => tokio::fs::read_to_string(&answer_file)
             .await
             .map_err(|_| "Codex không trả về câu trả lời.".to_string())
-            .and_then(|t| parse_suggestions(&t, "Codex")),
+            .and_then(|t| parse_json(&t, "Codex")),
         (Err(e), _) => Err(e.clone()),
     };
     let _ = tokio::fs::remove_file(&schema_file).await;
@@ -259,6 +256,12 @@ async fn run(mut cmd: Command, stdin_text: String, tool: Tool) -> Result<String,
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::suggestion::SuggestRequest;
+    use crate::infra::llm::prompt::reply_prompt;
+
+    fn prompt() -> Prompt {
+        reply_prompt(&SuggestRequest::default(), &Settings::default())
+    }
 
     #[test]
     fn claude_code_args_disable_tools() {
@@ -269,6 +272,7 @@ mod tests {
         let a: Vec<String> = args(
             Tool::ClaudeCode,
             &s,
+            &prompt(),
             Path::new("s"),
             Path::new("a"),
             Path::new("d"),
@@ -287,6 +291,7 @@ mod tests {
         let a: Vec<String> = args(
             Tool::Codex,
             &Settings::default(),
+            &prompt(),
             Path::new("s.json"),
             Path::new("a.json"),
             Path::new("d"),
@@ -303,7 +308,7 @@ mod tests {
     #[test]
     fn reads_claude_code_output() {
         let ok = r#"{"type":"result","is_error":false,"result":"","structured_output":{"heard_language":"en","heard_translation":"Chào","suggestions":[]}}"#;
-        assert_eq!(read_claude_output(ok).unwrap().heard_language, "en");
+        assert_eq!(read_claude_output(ok).unwrap()["heard_language"], "en");
         let err =
             r#"{"type":"result","is_error":true,"result":"Not logged in · Please run /login"}"#;
         assert!(read_claude_output(err)

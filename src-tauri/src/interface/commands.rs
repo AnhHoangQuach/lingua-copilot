@@ -2,11 +2,12 @@
 
 use crate::app::Copilot;
 use crate::domain::audio::SourceList;
+use crate::domain::history::{CallListItem, CallRecord};
 use crate::domain::settings::Settings;
 use crate::domain::suggestion::SuggestResult;
 use serde::Deserialize;
 use std::sync::Arc;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 type Core<'a> = State<'a, Arc<Copilot>>;
@@ -104,4 +105,40 @@ pub fn save_profile(core: Core, name: String) -> Result<Settings, String> {
 #[tauri::command]
 pub fn delete_profile(core: Core, name: String) -> Result<Settings, String> {
     core.delete_profile(&name)
+}
+
+#[tauri::command]
+pub fn list_calls(core: Core) -> Vec<CallListItem> {
+    core.list_calls()
+}
+
+#[tauri::command]
+pub fn load_call(core: Core, id: String) -> Result<CallRecord, String> {
+    core.load_call(&id)
+}
+
+#[tauri::command]
+pub fn delete_call(core: Core, id: String) -> Result<(), String> {
+    core.delete_call(&id)
+}
+
+#[tauri::command]
+pub async fn summarize_call(core: Core<'_>, id: String) -> Result<CallRecord, String> {
+    core.summarize_call(&id).await
+}
+
+/// Write the call as Markdown into Downloads; returns the file path.
+#[tauri::command]
+pub fn export_call(
+    app: AppHandle,
+    core: Core,
+    id: String,
+    started_label: String,
+) -> Result<String, String> {
+    let record = core.load_call(&id)?;
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    let path = dir.join(format!("lingua-copilot-{id}.md"));
+    std::fs::write(&path, record.to_markdown(&started_label))
+        .map_err(|e| format!("Không ghi được file: {e}"))?;
+    Ok(path.to_string_lossy().into_owned())
 }

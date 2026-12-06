@@ -3,6 +3,7 @@ import { events } from './api.js';
 import { showError } from './dom.js';
 import { initTheme } from './theme.js';
 import { initCompact } from './views/compact.js';
+import { initHistory } from './views/history.js';
 import { initSession, isListening, setListening } from './views/session.js';
 import { initSettings } from './views/settings.js';
 import { initSources } from './views/sources.js';
@@ -20,6 +21,7 @@ async function main() {
   initSources(showError);
   initSession();
   initCompact();
+  initHistory();
   initSuggestionKeys();
   initQuickAsk();
 

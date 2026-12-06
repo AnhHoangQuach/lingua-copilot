@@ -1,12 +1,9 @@
 //! Claude over the Anthropic Messages API (raw HTTP: there is no official
 //! Anthropic SDK for Rust).
 
-use super::prompt::{
-    build_user_message, output_schema, parse_partial, parse_suggestions, SYSTEM_PROMPT,
-};
+use super::prompt::{parse_json, parse_partial, Prompt};
 use crate::app::ports::PartialSink;
 use crate::domain::settings::Settings;
-use crate::domain::suggestion::{SuggestRequest, SuggestResult};
 use futures_util::StreamExt;
 use serde_json::{json, Value};
 
@@ -14,7 +11,7 @@ const API_URL: &str = "https://api.anthropic.com/v1/messages";
 const API_VERSION: &str = "2026-10-21";
 const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
 
-pub fn build_body(req: &SuggestRequest, s: &Settings, with_fallback: bool) -> Value {
+pub fn build_body(p: &Prompt, s: &Settings, with_fallback: bool) -> Value {
     let model = if s.model.is_empty() {
         "claude-opus-5-5"
     } else {
@@ -23,12 +20,12 @@ pub fn build_body(req: &SuggestRequest, s: &Settings, with_fallback: bool) -> Va
     let mut body = json!({
         "model": model,
         "max_tokens": 4000,
-        "system": [{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
+        "system": [{"type": "text", "text": p.system, "cache_control": {"type": "ephemeral"}}],
         "output_config": {
             "effort": "low",
-            "format": {"type": "json_schema", "schema": output_schema()}
+            "format": {"type": "json_schema", "schema": p.schema}
         },
-        "messages": [{"role": "user", "content": build_user_message(req, s)}],
+        "messages": [{"role": "user", "content": p.user}],
         "stream": true
     });
     if with_fallback {
@@ -54,7 +51,10 @@ fn describe_status(status: u16, body: &str) -> String {
 
 /// Read the server-sent events of a streamed answer, passing each newly
 /// completed suggestion card to `partial`. Returns the whole answer text.
-async fn read_stream(resp: reqwest::Response, partial: &PartialSink) -> Result<String, String> {
+async fn read_stream(
+    resp: reqwest::Response,
+    partial: Option<&PartialSink>,
+) -> Result<String, String> {
     let mut text = String::new();
     let mut buf = String::new();
     let mut shown = 0;
@@ -71,10 +71,10 @@ async fn read_stream(resp: reqwest::Response, partial: &PartialSink) -> Result<S
                 match v["type"].as_str() {
                     Some("content_block_delta") if v["delta"]["type"] == "text_delta" => {
                         text.push_str(v["delta"]["text"].as_str().unwrap_or_default());
-                        if let Some(r) = parse_partial(&text) {
+                        if let Some(r) = partial.and_then(|_| parse_partial(&text)) {
                             if r.suggestions.len() > shown {
                                 shown = r.suggestions.len();
-                                partial(r);
+                                partial.unwrap()(r);
                             }
                         }
                     }
@@ -93,12 +93,13 @@ async fn read_stream(resp: reqwest::Response, partial: &PartialSink) -> Result<S
     Ok(text)
 }
 
-pub async fn suggest(
+/// Ask Claude; `partial` gets reply cards while they stream in.
+pub async fn complete(
     client: &reqwest::Client,
-    req: &SuggestRequest,
+    p: &Prompt,
     s: &Settings,
-    partial: &PartialSink,
-) -> Result<SuggestResult, String> {
+    partial: Option<&PartialSink>,
+) -> Result<Value, String> {
     let key = if s.anthropic_key.is_empty() {
         std::env::var("ANTHROPIC_API_KEY").unwrap_or_default()
     } else {
@@ -116,7 +117,7 @@ pub async fn suggest(
             .post(&url)
             .header("x-api-key", &key)
             .header("anthropic-version", API_VERSION)
-            .json(&build_body(req, s, with_fallback));
+            .json(&build_body(p, s, with_fallback));
         if with_fallback {
             request = request.header("anthropic-beta", FALLBACK_BETA);
         }
@@ -136,7 +137,7 @@ pub async fn suggest(
             return Err(describe_status(status, &text));
         }
         let text = read_stream(resp, partial).await?;
-        return parse_suggestions(&text, "Claude");
+        return parse_json(&text, "Claude");
     }
     Err("Không gọi được Claude.".into())
 }
@@ -144,17 +145,21 @@ pub async fn suggest(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::suggestion::{SuggestRequest, SuggestResult};
+    use crate::infra::llm::prompt::reply_prompt;
 
     #[test]
     fn body_shape() {
         let s = Settings::default();
-        let b = build_body(&SuggestRequest::default(), &s, true);
+        let b = build_body(&reply_prompt(&SuggestRequest::default(), &s), &s, true);
         assert_eq!(b["model"], "claude-opus-5-5");
         assert_eq!(b["fallbacks"], "default");
         assert_eq!(b["output_config"]["effort"], "low");
-        assert!(build_body(&SuggestRequest::default(), &s, false)
-            .get("fallbacks")
-            .is_none());
+        assert!(
+            build_body(&reply_prompt(&SuggestRequest::default(), &s), &s, false)
+                .get("fallbacks")
+                .is_none()
+        );
     }
 
     /// A fake Messages API that streams the answer in small pieces.
@@ -191,14 +196,11 @@ mod tests {
             anthropic_key: "k".into(),
             ..Settings::default()
         };
-        let r = suggest(
-            &reqwest::Client::new(),
-            &SuggestRequest::default(),
-            &s,
-            &partial,
-        )
-        .await
-        .unwrap();
+        let p = reply_prompt(&SuggestRequest::default(), &s);
+        let v = complete(&reqwest::Client::new(), &p, &s, Some(&partial))
+            .await
+            .unwrap();
+        let r: SuggestResult = serde_json::from_value(v).unwrap();
         std::env::remove_var("ANTHROPIC_BASE_URL");
         assert_eq!(r.suggestions.len(), 2);
         assert!(!r.partial);

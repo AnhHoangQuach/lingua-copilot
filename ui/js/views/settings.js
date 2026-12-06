@@ -85,6 +85,8 @@ function setView(view) {
   document.body.dataset.view = view;
   $('viewMain').hidden = view !== 'main';
   $('viewSettings').hidden = view !== 'settings';
+  $('viewHistory').hidden = true;
+  $('crumb').textContent = '/ Cài đặt';
 }
 
 function load(s) {
@@ -173,6 +175,7 @@ export async function initSettings() {
   initNav();
   initReveal();
   $('btnSettings').addEventListener('click', () => openSettings());
+  document.addEventListener('open-settings', (e) => openSettings(e.detail));
   $('langSummary').addEventListener('click', () => openSettings('s-lang'));
   $('brandHome').addEventListener('click', closeSettings);
   $('btnBack').addEventListener('click', closeSettings);

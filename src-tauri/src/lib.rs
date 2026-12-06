@@ -1,6 +1,6 @@
 //! Lingua Copilot core, in four layers. Dependencies point inwards:
 //!
-//! - `domain`: conversation, settings, suggestions, transcript. Pure logic, no I/O.
+//! - `domain`: conversation, history, settings, suggestions, transcript. Pure logic, no I/O.
 //! - `app`: the use cases (`Copilot`) and the ports (traits) they need.
 //! - `infra`: adapters for the driven ports: OS audio, Soniox, the AI providers
 //!   (Claude API, local/OpenAI-compatible models, Claude Code, Codex), settings file and keychain.
@@ -14,7 +14,10 @@ mod infra;
 mod interface;
 
 use app::{Copilot, Deps};
-use infra::{audio::SystemAudio, llm::LlmRouter, settings_store::SettingsStore, soniox::Soniox};
+use infra::{
+    audio::SystemAudio, history_store::HistoryFiles, llm::LlmRouter, settings_store::SettingsStore,
+    soniox::Soniox,
+};
 use interface::{commands, presenter::TauriPresenter};
 use std::sync::Arc;
 use tauri::Manager;
@@ -31,7 +34,11 @@ pub fn run() {
                 audio: Arc::new(SystemAudio::default()),
                 stt: Arc::new(Soniox::new(runtime.clone())),
                 suggester: llm.clone(),
+                summarizer: llm.clone(),
                 models: llm,
+                history: Arc::new(HistoryFiles::new(
+                    app.path().app_data_dir()?.join("history"),
+                )),
                 presenter: Arc::new(TauriPresenter::new(app.handle().clone())),
                 runtime,
             });
@@ -56,6 +63,11 @@ pub fn run() {
             commands::use_profile,
             commands::save_profile,
             commands::delete_profile,
+            commands::list_calls,
+            commands::load_call,
+            commands::delete_call,
+            commands::summarize_call,
+            commands::export_call,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Lingua Copilot");

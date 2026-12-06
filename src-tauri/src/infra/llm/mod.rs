@@ -5,7 +5,9 @@ mod cli;
 mod openai_compat;
 mod prompt;
 
-use crate::app::ports::{BoxFuture, ModelCatalog, PartialSink, ReplySuggester};
+use crate::app::ports::{BoxFuture, ModelCatalog, PartialSink, ReplySuggester, Summarizer};
+use crate::domain::conversation::Turn;
+use crate::domain::history::CallSummary;
 use crate::domain::settings::{Provider, Settings};
 use crate::domain::suggestion::{SuggestRequest, SuggestResult};
 use std::path::PathBuf;
@@ -37,6 +39,34 @@ impl LlmRouter {
     }
 }
 
+impl LlmRouter {
+    /// Send a prompt to the provider picked in Settings and get its JSON back.
+    async fn complete(
+        &self,
+        p: &prompt::Prompt,
+        s: &Settings,
+        partial: Option<&PartialSink>,
+    ) -> Result<serde_json::Value, String> {
+        match s.provider {
+            Provider::Anthropic => anthropic::complete(&self.cloud, p, s, partial).await,
+            Provider::OpenaiCompatible => openai_compat::complete(&self.local, p, s).await,
+            Provider::ClaudeCode => {
+                cli::complete(cli::Tool::ClaudeCode, p, s, &self.work_dir).await
+            }
+            Provider::Codex => cli::complete(cli::Tool::Codex, p, s, &self.work_dir).await,
+        }
+    }
+}
+
+fn who(s: &Settings) -> &'static str {
+    match s.provider {
+        Provider::Anthropic => "Claude",
+        Provider::OpenaiCompatible => "model local",
+        Provider::ClaudeCode => "Claude Code",
+        Provider::Codex => "Codex",
+    }
+}
+
 impl ReplySuggester for LlmRouter {
     fn suggest<'a>(
         &'a self,
@@ -45,14 +75,25 @@ impl ReplySuggester for LlmRouter {
         partial: PartialSink,
     ) -> BoxFuture<'a, Result<SuggestResult, String>> {
         Box::pin(async move {
-            match s.provider {
-                Provider::Anthropic => anthropic::suggest(&self.cloud, req, s, &partial).await,
-                Provider::OpenaiCompatible => openai_compat::suggest(&self.local, req, s).await,
-                Provider::ClaudeCode => {
-                    cli::suggest(cli::Tool::ClaudeCode, req, s, &self.work_dir).await
-                }
-                Provider::Codex => cli::suggest(cli::Tool::Codex, req, s, &self.work_dir).await,
-            }
+            let v = self
+                .complete(&prompt::reply_prompt(req, s), s, Some(&partial))
+                .await?;
+            prompt::read_answer(v, who(s))
+        })
+    }
+}
+
+impl Summarizer for LlmRouter {
+    fn summarize<'a>(
+        &'a self,
+        turns: &'a [Turn],
+        s: &'a Settings,
+    ) -> BoxFuture<'a, Result<CallSummary, String>> {
+        Box::pin(async move {
+            let v = self
+                .complete(&prompt::summary_prompt(turns, s), s, None)
+                .await?;
+            prompt::read_answer(v, who(s))
         })
     }
 }
@@ -70,7 +111,7 @@ impl ModelCatalog for LlmRouter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::conversation::{Conversation, Turn};
+    use crate::domain::conversation::Conversation;
     use std::sync::{Arc, Mutex};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;

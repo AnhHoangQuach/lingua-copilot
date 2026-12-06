@@ -2,11 +2,12 @@
 //! for reply suggestions when the other person finishes a turn.
 
 use super::ports::{
-    AudioInput, ModelCatalog, PartialSink, PcmSink, Presenter, ReplySuggester, RunningCapture,
-    SettingsRepository, SpeechToText, StreamOptions,
+    AudioInput, HistoryStore, ModelCatalog, PartialSink, PcmSink, Presenter, ReplySuggester,
+    RunningCapture, SettingsRepository, SpeechToText, StreamOptions, Summarizer,
 };
 use crate::domain::audio::SourceList;
 use crate::domain::conversation::{Conversation, Speaker, Turn};
+use crate::domain::history::{CallListItem, CallRecord};
 use crate::domain::settings::Settings;
 use crate::domain::suggestion::{SuggestRequest, SuggestResult};
 use crate::domain::transcript::SpeechEvent;
@@ -23,6 +24,8 @@ pub struct Deps {
     pub stt: Arc<dyn SpeechToText>,
     pub suggester: Arc<dyn ReplySuggester>,
     pub models: Arc<dyn ModelCatalog>,
+    pub summarizer: Arc<dyn Summarizer>,
+    pub history: Arc<dyn HistoryStore>,
     pub presenter: Arc<dyn Presenter>,
     pub runtime: Handle,
 }
@@ -31,6 +34,14 @@ pub struct Deps {
 struct Session {
     captures: Vec<Box<dyn RunningCapture>>,
     _sinks: Vec<PcmSink>,
+    started_at: u64,
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 impl Drop for Session {
@@ -124,6 +135,7 @@ impl Copilot {
         let mut session = Session {
             captures: Vec::new(),
             _sinks: Vec::new(),
+            started_at: now_ms(),
         };
         for (speaker, source_id) in channels {
             // Live translation only for the other person, into my language.
@@ -181,8 +193,63 @@ impl Copilot {
 
     pub fn stop_listening(&self) {
         // Dropping the session stops the captures and closes the speech streams.
-        drop(self.session.lock().unwrap().take());
+        let ended = self.session.lock().unwrap().take();
         self.deps.presenter.session_state(false);
+        if let Some(session) = ended {
+            let started_at = session.started_at;
+            drop(session);
+            self.save_call(started_at);
+        }
+    }
+
+    /// Keep the finished call, if the user turned history on.
+    fn save_call(&self, started_at: u64) {
+        let settings = self.settings();
+        if !settings.save_history {
+            return;
+        }
+        let turns = self.conversation.lock().unwrap().finish();
+        if turns.is_empty() {
+            return;
+        }
+        let record = CallRecord::new(started_at, now_ms(), &settings.active_profile, &turns);
+        if let Err(e) = self.deps.history.save(&record) {
+            self.deps.presenter.session_error(&e);
+        }
+        self.publish_transcript();
+    }
+
+    // ---------- history ----------
+
+    pub fn list_calls(&self) -> Vec<CallListItem> {
+        self.deps.history.list()
+    }
+
+    pub fn load_call(&self, id: &str) -> Result<CallRecord, String> {
+        self.deps.history.load(id)
+    }
+
+    pub fn delete_call(&self, id: &str) -> Result<(), String> {
+        self.deps.history.delete(id)
+    }
+
+    /// Ask the AI for a summary and action items, and keep them with the call.
+    pub async fn summarize_call(&self, id: &str) -> Result<CallRecord, String> {
+        let mut record = self.deps.history.load(id)?;
+        let turns: Vec<Turn> = record
+            .turns
+            .iter()
+            .enumerate()
+            .map(|(i, t)| t.to_turn(i as u64 + 1))
+            .collect();
+        let summary = self
+            .deps
+            .summarizer
+            .summarize(&turns, &self.settings())
+            .await?;
+        record.summary = Some(summary);
+        self.deps.history.save(&record)?;
+        Ok(record)
     }
 
     pub fn clear_conversation(&self) {
@@ -340,6 +407,7 @@ mod tests {
     use crate::app::ports::{BoxFuture, ErrorCallback, SpeechCallback};
     use crate::domain::audio::SourceOption;
     use crate::domain::conversation::Snapshot;
+    use crate::domain::history::CallSummary;
     use crate::domain::suggestion::{SuggestResult, Suggestion};
     use crate::domain::transcript::TokenBatch;
 
@@ -432,6 +500,55 @@ mod tests {
         }
     }
 
+    struct FakeSummarizer;
+    impl Summarizer for FakeSummarizer {
+        fn summarize<'a>(
+            &'a self,
+            turns: &'a [Turn],
+            _: &'a Settings,
+        ) -> BoxFuture<'a, Result<CallSummary, String>> {
+            let n = turns.len();
+            Box::pin(async move {
+                Ok(CallSummary {
+                    title: format!("{n} lượt"),
+                    ..CallSummary::default()
+                })
+            })
+        }
+    }
+
+    #[derive(Default)]
+    struct MemoryHistory(Mutex<Vec<CallRecord>>);
+    impl HistoryStore for MemoryHistory {
+        fn save(&self, r: &CallRecord) -> Result<(), String> {
+            let mut all = self.0.lock().unwrap();
+            all.retain(|x| x.id != r.id);
+            all.push(r.clone());
+            Ok(())
+        }
+        fn list(&self) -> Vec<CallListItem> {
+            self.0
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|r| r.list_item())
+                .collect()
+        }
+        fn load(&self, id: &str) -> Result<CallRecord, String> {
+            self.0
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|r| r.id == id)
+                .cloned()
+                .ok_or("none".into())
+        }
+        fn delete(&self, id: &str) -> Result<(), String> {
+            self.0.lock().unwrap().retain(|r| r.id != id);
+            Ok(())
+        }
+    }
+
     struct FakeModels;
     impl ModelCatalog for FakeModels {
         fn list_models(&self, _: String, _: String) -> BoxFuture<'_, Result<Vec<String>, String>> {
@@ -476,6 +593,7 @@ mod tests {
 
     struct Harness {
         copilot: Arc<Copilot>,
+        history: Arc<MemoryHistory>,
         settings: Arc<FakeSettings>,
         stt: Arc<FakeStt>,
         suggester: Arc<FakeSuggester>,
@@ -488,17 +606,21 @@ mod tests {
         let stt = Arc::new(FakeStt::default());
         let suggester = Arc::new(FakeSuggester::default());
         let presenter = Arc::new(FakePresenter::default());
+        let history = Arc::new(MemoryHistory::default());
         let copilot = Copilot::new(Deps {
             settings: settings.clone(),
             audio: Arc::new(FakeAudio),
             stt: stt.clone(),
             suggester: suggester.clone(),
             models: Arc::new(FakeModels),
+            summarizer: Arc::new(FakeSummarizer),
+            history: history.clone(),
             presenter: presenter.clone(),
             runtime: Handle::current(),
         });
         Harness {
             copilot,
+            history,
             settings,
             stt,
             suggester,
@@ -659,5 +781,40 @@ mod tests {
         settle().await;
         // Always answered, even though the fake says "not addressed".
         assert!(h.presenter.has("result:Hi!:turn0"));
+    }
+
+    #[tokio::test]
+    async fn finished_calls_are_kept_only_when_history_is_on() {
+        let h = harness("key");
+        h.copilot
+            .start_listening("system".into(), None)
+            .await
+            .unwrap();
+        (h.stt.0.lock().unwrap()[0])(said("Hello"));
+        h.copilot.stop_listening();
+        assert!(
+            h.copilot.list_calls().is_empty(),
+            "history is off by default"
+        );
+
+        h.settings.0.lock().unwrap().save_history = true;
+        h.copilot
+            .start_listening("system".into(), None)
+            .await
+            .unwrap();
+        (h.stt.0.lock().unwrap()[1])(said("Hello"));
+        (h.stt.0.lock().unwrap()[1])(SpeechEvent::Update(TokenBatch {
+            final_text: "Unfinished".into(),
+            ..TokenBatch::default()
+        }));
+        h.copilot.stop_listening();
+        h.copilot.stop_listening(); // a second stop saves nothing more
+        let calls = h.copilot.list_calls();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].turns, 2, "the unfinished turn is kept too");
+
+        let r = h.copilot.summarize_call(&calls[0].id).await.unwrap();
+        assert_eq!(r.summary.unwrap().title, "2 lượt");
+        assert!(h.history.0.lock().unwrap()[0].summary.is_some());
     }
 }

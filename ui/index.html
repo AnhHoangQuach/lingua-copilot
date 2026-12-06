@@ -30,6 +30,8 @@
     <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10M21 12h0"/></symbol>
     <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></symbol>
     <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
   </svg>
 
@@ -40,7 +42,7 @@
         <img src="assets/logo.png" class="logo" alt="" />
         <span class="wordmark">Lingua<em>Copilot</em></span>
       </button>
-      <span class="crumb only-settings">/ Cài đặt</span>
+      <span class="crumb only-settings" id="crumb">/ Cài đặt</span>
       <span id="statusDot" class="pill only-main" data-state="idle" title="Trạng thái">
         <span class="dot"></span><span class="status-text">Chờ</span>
       </span>
@@ -53,6 +55,7 @@
       <button id="btnCompact" class="btn only-main" title="Thu nhỏ thành cửa sổ nổi gọn"><svg><use href="#i-pip"/></svg><span class="hide-narrow">Thu gọn</span></button>
       <button type="button" id="btnBack" class="btn only-settings"><svg><use href="#i-back"/></svg>Quay lại</button>
       <button type="button" class="icon-btn theme-toggle" title="Đổi giao diện sáng/tối"><svg class="when-dark"><use href="#i-sun"/></svg><svg class="when-light"><use href="#i-moon"/></svg></button>
+      <button id="btnHistory" class="icon-btn only-main" title="Lịch sử cuộc gọi"><svg><use href="#i-clock"/></svg></button>
       <button id="btnSettings" class="icon-btn only-main" title="Cài đặt"><svg><use href="#i-gear"/></svg></button>
     </div>
   </header>
@@ -153,6 +156,14 @@
         </footer>
       </article>
     </div>
+  </main>
+
+  <!-- ===== History ===== -->
+  <main id="viewHistory" class="history-shell" hidden>
+    <aside class="side-nav history-list" id="callList" aria-label="Cuộc gọi đã lưu"></aside>
+    <section class="history-detail" id="callDetail">
+      <p class="empty">Chọn một cuộc gọi bên trái.</p>
+    </section>
   </main>
 
   <!-- ===== Settings ===== -->
@@ -318,8 +329,10 @@
           <input type="checkbox" name="alwaysOnTop" /><span class="track"></span></label>
         <label class="switch-row"><span><b>Ẩn khi chia sẻ màn hình</b><small class="hint">Người kia không thấy cửa sổ này khi bạn chia sẻ hoặc ghi màn hình. Windows, macOS.</small></span>
           <input type="checkbox" name="hideFromScreenShare" /><span class="track"></span></label>
+        <label class="switch-row"><span><b>Lưu lịch sử cuộc gọi trên máy này</b><small class="hint">Khi dừng nghe, hội thoại được lưu để xem lại, tóm tắt và xuất file. Tắt thì hội thoại chỉ nằm trong bộ nhớ.</small></span>
+          <input type="checkbox" name="saveHistory" /><span class="track"></span></label>
         <div class="kv">
-          <span><b>Hội thoại chỉ nằm trong bộ nhớ</b><small class="hint">Không lưu xuống ổ đĩa. Key được giữ trong kho khoá của hệ điều hành.</small></span>
+          <span><b>Xoá hội thoại đang hiện</b><small class="hint">Key được giữ trong kho khoá của hệ điều hành, không nằm trong file.</small></span>
           <button type="button" id="btnClearAll" class="btn danger"><svg><use href="#i-trash"/></svg>Xoá hội thoại</button>
         </div>
       </section>

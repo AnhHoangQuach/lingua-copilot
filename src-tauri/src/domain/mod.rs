@@ -2,6 +2,7 @@
 
 pub mod audio;
 pub mod conversation;
+pub mod history;
 pub mod settings;
 pub mod suggestion;
 pub mod transcript;

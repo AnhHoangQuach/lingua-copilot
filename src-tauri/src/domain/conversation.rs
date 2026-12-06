@@ -3,10 +3,10 @@
 //! or when diarization says a different voice took over.
 
 use super::transcript::TokenBatch;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Speaker {
     Them,
@@ -73,6 +73,8 @@ pub struct Conversation {
     max_turns: usize,
     /// Names the user gave to voices in this session.
     names: HashMap<String, String>,
+    /// Every turn of the call, for history (`turns` keeps only the recent ones).
+    log: Vec<Turn>,
 }
 
 impl Default for Conversation {
@@ -84,6 +86,7 @@ impl Default for Conversation {
             next_id: 1,
             max_turns: 40,
             names: HashMap::new(),
+            log: Vec::new(),
         }
     }
 }
@@ -160,6 +163,9 @@ impl Conversation {
         };
         self.next_id += 1;
         self.turns.push(turn.clone());
+        if self.log.len() < 20_000 {
+            self.log.push(turn.clone());
+        }
         if self.turns.len() > self.max_turns {
             let drop = self.turns.len() - self.max_turns;
             self.turns.drain(..drop);
@@ -195,7 +201,11 @@ impl Conversation {
             .find(|t| t.speaker == Speaker::Them)
         {
             if t.translation.is_none() {
-                t.translation = Some(translation);
+                t.translation = Some(translation.clone());
+                let id = t.id;
+                if let Some(l) = self.log.iter_mut().rev().find(|l| l.id == id) {
+                    l.translation = Some(translation);
+                }
             }
         }
     }
@@ -219,6 +229,13 @@ impl Conversation {
             .iter()
             .map(|t| self.named(t.clone()))
             .collect()
+    }
+
+    /// The whole call so far, with names, after committing anything unfinished.
+    pub fn finish(&mut self) -> Vec<Turn> {
+        self.commit(Speaker::Them);
+        self.commit(Speaker::Me);
+        self.log.iter().map(|t| self.named(t.clone())).collect()
     }
 
     pub fn clear(&mut self) {
