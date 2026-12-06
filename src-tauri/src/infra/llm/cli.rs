@@ -1,6 +1,6 @@
-//! Claude Code and Codex, run as command-line tools on this computer. They use
-//! the plan the user is signed in with, so no API key is needed, but each call
-//! starts a process and is slower than calling an API.
+//! Codex, run as a command-line tool on this computer with the plan the user is
+//! signed in with, so no API key is needed. Also the PATH lookup that Claude
+//! Code shares.
 
 use super::prompt::{parse_json, Prompt};
 use crate::domain::settings::Settings;
@@ -15,30 +15,9 @@ use tokio::process::Command;
 
 const TIMEOUT: Duration = Duration::from_secs(120);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tool {
-    ClaudeCode,
-    Codex,
-}
-
-impl Tool {
-    fn program(self) -> &'static str {
-        match self {
-            Tool::ClaudeCode => "claude",
-            Tool::Codex => "codex",
-        }
-    }
-    fn label(self) -> &'static str {
-        match self {
-            Tool::ClaudeCode => "Claude Code",
-            Tool::Codex => "Codex",
-        }
-    }
-}
-
 /// Apps started from the Dock or Start menu get a short PATH, without the
 /// folders where these CLIs are usually installed. Add those folders.
-fn search_path() -> OsString {
+pub(super) fn search_path() -> OsString {
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).collect())
         .unwrap_or_default();
@@ -66,7 +45,7 @@ fn search_path() -> OsString {
     std::env::join_paths(dirs).unwrap_or_default()
 }
 
-fn find_program(name: &str, path: &OsString) -> Option<PathBuf> {
+pub(super) fn find_program(name: &str, path: &OsString) -> Option<PathBuf> {
     let names: Vec<String> = if cfg!(windows) {
         vec![format!("{name}.exe"), format!("{name}.cmd")]
     } else {
@@ -86,91 +65,35 @@ fn unique_name(prefix: &str) -> String {
     )
 }
 
-/// Arguments for one run. Codex also gets the paths of its schema and answer files.
-pub fn args(
-    tool: Tool,
-    s: &Settings,
-    p: &Prompt,
-    schema_file: &Path,
-    answer_file: &Path,
-    dir: &Path,
-) -> Vec<OsString> {
-    let mut a: Vec<OsString> = Vec::new();
-    match tool {
-        Tool::ClaudeCode => {
-            for x in ["-p", "--output-format", "json", "--json-schema"] {
-                a.push(x.into());
-            }
-            a.push(p.schema.to_string().into());
-            a.push("--system-prompt".into());
-            a.push(p.system.clone().into());
-            // A plain question: no tools, no MCP servers, no skills, nothing saved.
-            for x in [
-                "--tools",
-                "",
-                "--strict-mcp-config",
-                "--disable-slash-commands",
-                "--no-session-persistence",
-            ] {
-                a.push(x.into());
-            }
-        }
-        Tool::Codex => {
-            for x in [
-                "exec",
-                "--skip-git-repo-check",
-                "--ephemeral",
-                "--sandbox",
-                "read-only",
-                "--output-schema",
-            ] {
-                a.push(x.into());
-            }
-            a.push(schema_file.into());
-            a.push("-o".into());
-            a.push(answer_file.into());
-            a.push("-C".into());
-            a.push(dir.into());
-        }
-    }
+/// Arguments for one run, with the paths of the schema and answer files.
+pub fn args(s: &Settings, schema_file: &Path, answer_file: &Path, dir: &Path) -> Vec<OsString> {
+    let mut a: Vec<OsString> = [
+        "exec",
+        "--skip-git-repo-check",
+        "--ephemeral",
+        "--sandbox",
+        "read-only",
+        "--output-schema",
+    ]
+    .map(OsString::from)
+    .to_vec();
+    a.push(schema_file.into());
+    a.push("-o".into());
+    a.push(answer_file.into());
+    a.push("-C".into());
+    a.push(dir.into());
     if !s.cli_model.trim().is_empty() {
         a.push("--model".into());
         a.push(s.cli_model.trim().into());
     }
-    if tool == Tool::Codex {
-        a.push("-".into()); // prompt on stdin
-    }
+    a.push("-".into()); // prompt on stdin
     a
 }
 
-/// Claude Code prints one JSON object; the answer is in `structured_output`.
-pub fn read_claude_output(stdout: &str) -> Result<Value, String> {
-    let v: Value = serde_json::from_str(stdout.trim()).map_err(|_| {
-        format!(
-            "Claude Code trả về kết quả lạ: {}",
-            stdout.chars().take(200).collect::<String>()
-        )
-    })?;
-    if let Some(out) = v.get("structured_output").filter(|o| !o.is_null()) {
-        return Ok(out.clone());
-    }
-    let msg = v["result"].as_str().unwrap_or("không có kết quả");
-    Err(format!("Claude Code: {msg}"))
-}
-
-pub async fn complete(
-    tool: Tool,
-    p: &Prompt,
-    s: &Settings,
-    work_dir: &Path,
-) -> Result<Value, String> {
+pub async fn complete(p: &Prompt, s: &Settings, work_dir: &Path) -> Result<Value, String> {
     let path = search_path();
-    let program = find_program(tool.program(), &path).ok_or_else(|| {
-        format!(
-            "Không tìm thấy lệnh `{}`. Cài {} và đăng nhập trong Terminal trước.",
-            tool.program(),
-            tool.label()
-        )
+    let program = find_program("codex", &path).ok_or_else(|| {
+        "Không tìm thấy lệnh `codex`. Cài Codex và đăng nhập trong Terminal trước.".to_string()
     })?;
     tokio::fs::create_dir_all(work_dir)
         .await
@@ -178,18 +101,12 @@ pub async fn complete(
     let id = unique_name("reply");
     let schema_file = work_dir.join(format!("{id}.schema.json"));
     let answer_file = work_dir.join(format!("{id}.answer.json"));
-    let stdin_text = match tool {
-        Tool::ClaudeCode => p.user.clone(),
-        Tool::Codex => {
-            tokio::fs::write(&schema_file, p.schema.to_string())
-                .await
-                .map_err(|e| e.to_string())?;
-            p.single()
-        }
-    };
+    tokio::fs::write(&schema_file, p.schema.to_string())
+        .await
+        .map_err(|e| e.to_string())?;
 
     let mut cmd = Command::new(&program);
-    cmd.args(args(tool, s, p, &schema_file, &answer_file, work_dir))
+    cmd.args(args(s, &schema_file, &answer_file, work_dir))
         .current_dir(work_dir)
         .env("PATH", &path)
         .stdin(Stdio::piped())
@@ -199,24 +116,22 @@ pub async fn complete(
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
 
-    let result = run(cmd, stdin_text, tool).await;
-    let answer = match (&result, tool) {
-        (Ok(stdout), Tool::ClaudeCode) => read_claude_output(stdout),
-        (Ok(_), Tool::Codex) => tokio::fs::read_to_string(&answer_file)
+    let answer = match run(cmd, p.single()).await {
+        Ok(_) => tokio::fs::read_to_string(&answer_file)
             .await
             .map_err(|_| "Codex không trả về câu trả lời.".to_string())
             .and_then(|t| parse_json(&t, "Codex")),
-        (Err(e), _) => Err(e.clone()),
+        Err(e) => Err(e),
     };
     let _ = tokio::fs::remove_file(&schema_file).await;
     let _ = tokio::fs::remove_file(&answer_file).await;
     answer
 }
 
-async fn run(mut cmd: Command, stdin_text: String, tool: Tool) -> Result<String, String> {
+async fn run(mut cmd: Command, stdin_text: String) -> Result<String, String> {
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("Không chạy được {}: {e}", tool.label()))?;
+        .map_err(|e| format!("Không chạy được Codex: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
         stdin
             .write_all(stdin_text.as_bytes())
@@ -225,30 +140,21 @@ async fn run(mut cmd: Command, stdin_text: String, tool: Tool) -> Result<String,
     } // stdin closes here
     let out = tokio::time::timeout(TIMEOUT, child.wait_with_output())
         .await
-        .map_err(|_| format!("{} phản hồi quá lâu.", tool.label()))?
+        .map_err(|_| "Codex phản hồi quá lâu.".to_string())?
         .map_err(|e| e.to_string())?;
     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-    if out.status.success() || (tool == Tool::ClaudeCode && !stdout.trim().is_empty()) {
+    if out.status.success() {
         return Ok(stdout);
     }
     let stderr = String::from_utf8_lossy(&out.stderr);
-    let tail: String = stderr
-        .trim()
-        .lines()
-        .rev()
-        .take(3)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let tail: Vec<&str> = stderr.trim().lines().rev().take(3).collect();
+    let tail: Vec<&str> = tail.into_iter().rev().collect();
     Err(format!(
-        "{} báo lỗi: {}",
-        tool.label(),
+        "Codex báo lỗi: {}",
         if tail.is_empty() {
-            "không rõ lý do"
+            "không rõ lý do".to_string()
         } else {
-            &tail
+            tail.join(" ")
         }
     ))
 }
@@ -256,42 +162,11 @@ async fn run(mut cmd: Command, stdin_text: String, tool: Tool) -> Result<String,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::suggestion::SuggestRequest;
-    use crate::infra::llm::prompt::reply_prompt;
-
-    fn prompt() -> Prompt {
-        reply_prompt(&SuggestRequest::default(), &Settings::default())
-    }
-
-    #[test]
-    fn claude_code_args_disable_tools() {
-        let s = Settings {
-            cli_model: "sonnet".into(),
-            ..Settings::default()
-        };
-        let a: Vec<String> = args(
-            Tool::ClaudeCode,
-            &s,
-            &prompt(),
-            Path::new("s"),
-            Path::new("a"),
-            Path::new("d"),
-        )
-        .into_iter()
-        .map(|x| x.to_string_lossy().into_owned())
-        .collect();
-        let at = |flag: &str| a.iter().position(|x| x == flag).unwrap();
-        assert_eq!(a[at("--tools") + 1], "");
-        assert_eq!(a[at("--model") + 1], "sonnet");
-        assert_eq!(a[at("--output-format") + 1], "json");
-    }
 
     #[test]
     fn codex_args_read_prompt_from_stdin() {
         let a: Vec<String> = args(
-            Tool::Codex,
             &Settings::default(),
-            &prompt(),
             Path::new("s.json"),
             Path::new("a.json"),
             Path::new("d"),
@@ -303,16 +178,5 @@ mod tests {
         assert_eq!(a.last().unwrap(), "-");
         assert!(a.contains(&"--ephemeral".to_string()));
         assert!(!a.contains(&"--model".to_string()));
-    }
-
-    #[test]
-    fn reads_claude_code_output() {
-        let ok = r#"{"type":"result","is_error":false,"result":"","structured_output":{"heard_language":"en","heard_translation":"Chào","suggestions":[]}}"#;
-        assert_eq!(read_claude_output(ok).unwrap()["heard_language"], "en");
-        let err =
-            r#"{"type":"result","is_error":true,"result":"Not logged in · Please run /login"}"#;
-        assert!(read_claude_output(err)
-            .unwrap_err()
-            .contains("Not logged in"));
     }
 }

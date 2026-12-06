@@ -1,6 +1,7 @@
 //! Reply suggestions from the provider the user picked in Settings.
 
 mod anthropic;
+mod claude_code;
 mod cli;
 mod openai_compat;
 mod prompt;
@@ -19,6 +20,8 @@ pub struct LlmRouter {
     cloud: reqwest::Client,
     local: reqwest::Client,
     work_dir: PathBuf,
+    /// Claude Code process started ahead of the next question.
+    warm: std::sync::Arc<claude_code::Warm>,
 }
 
 impl LlmRouter {
@@ -35,6 +38,7 @@ impl LlmRouter {
             cloud: client(60),
             local: client(180),
             work_dir,
+            warm: Default::default(),
         }
     }
 }
@@ -51,9 +55,9 @@ impl LlmRouter {
             Provider::Anthropic => anthropic::complete(&self.cloud, p, s, partial).await,
             Provider::OpenaiCompatible => openai_compat::complete(&self.local, p, s).await,
             Provider::ClaudeCode => {
-                cli::complete(cli::Tool::ClaudeCode, p, s, &self.work_dir).await
+                claude_code::complete(p, s, &self.work_dir, &self.warm, partial).await
             }
-            Provider::Codex => cli::complete(cli::Tool::Codex, p, s, &self.work_dir).await,
+            Provider::Codex => cli::complete(p, s, &self.work_dir).await,
         }
     }
 }
@@ -225,8 +229,9 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let bin = std::env::temp_dir().join(format!("lingua-fake-cli-{}", std::process::id()));
         std::fs::create_dir_all(&bin).unwrap();
+        let result = serde_json::to_string(ANSWER).unwrap();
         let claude = format!(
-            "#!/bin/sh\ncase \"$*\" in *--json-schema*--tools*) ;; *) echo bad args >&2; exit 2;; esac\ncat > /dev/null\necho '{{\"type\":\"result\",\"is_error\":false,\"structured_output\":{ANSWER}}}'\n"
+            "#!/bin/sh\ncase \"$*\" in *stream-json*--tools*) ;; *) echo bad args >&2; exit 2;; esac\nread -r line\ncase \"$line\" in *'\"type\":\"user\"'*) ;; *) echo bad input >&2; exit 3;; esac\necho '{{\"type\":\"stream_event\",\"parent_tool_use_id\":null,\"event\":{{\"type\":\"content_block_delta\",\"delta\":{{\"type\":\"text_delta\",\"text\":\"{{}}\"}}}}}}'\necho '{{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":{result}}}'\n"
         );
         let codex = format!(
             "#!/bin/sh\nout=''\nwhile [ $# -gt 0 ]; do [ \"$1\" = -o ] && out=$2; shift; done\nprompt=$(cat)\ncase \"$prompt\" in *JSON\\ Schema*) ;; *) echo no schema in prompt >&2; exit 3;; esac\necho '{ANSWER}' > \"$out\"\n"

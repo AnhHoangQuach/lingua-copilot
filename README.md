@@ -41,7 +41,7 @@ Vào trang [Releases](https://github.com/AnhHoangQuach/lingua-copilot/releases/l
 |---|---|---|
 | Claude API | Anthropic API key (https://console.anthropic.com, mục API Keys) | Nhanh và tốt nhất, trả tiền theo lượng dùng |
 | Model local | Cài [Ollama](https://ollama.com) hoặc [LM Studio](https://lmstudio.ai), tải một model (VD `ollama pull qwen3:8b`) | Miễn phí, chạy hoàn toàn trên máy, nội dung không rời máy. Bấm ↻ để lấy danh sách model. Cũng dùng được với API tương thích OpenAI khác |
-| Claude Code | Cài Claude Code và chạy `claude` để đăng nhập một lần | Dùng gói Claude sẵn có, không cần key; mỗi lần chậm hơn vài giây |
+| Claude Code | Cài Claude Code và chạy `claude` để đăng nhập một lần | Dùng gói Claude sẵn có, không cần key. Trả lời dần từng thẻ, tiến trình được khởi động sẵn, mặc định model `haiku` |
 | Codex | Cài Codex CLI và chạy `codex` để đăng nhập một lần | Dùng gói ChatGPT sẵn có, không cần key; mỗi lần chậm hơn vài giây |
 
 Nút **Thử AI này** trong Cài đặt chạy thử một câu mẫu và báo mất bao nhiêu giây.
@@ -123,7 +123,7 @@ src-tauri/                   Lõi Rust
   src/app/ports.rs           Các trait (port) mà ca sử dụng cần: SettingsRepository, AudioInput, SpeechToText, ReplySuggester, ModelCatalog, Presenter
   src/app/copilot.rs         Ca sử dụng: nghe cuộc gọi, ghép lượt nói, xin gợi ý (có test với adapter giả)
   src/infra/                 Adapter hạ tầng: audio (OS), soniox (STT), settings_store (file và keychain)
-  src/infra/llm/             Gợi ý trả lời: prompt dùng chung, anthropic, openai_compat (model local), cli (Claude Code, Codex)
+  src/infra/llm/             Gợi ý trả lời: prompt dùng chung, anthropic, openai_compat (model local), claude_code (stream, khởi động sẵn), cli (Codex)
   src/interface/             Adapter Tauri: commands, phím tắt, cửa sổ, TauriPresenter phát sự kiện lên giao diện
 ```
 
