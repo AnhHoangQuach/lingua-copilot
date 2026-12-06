@@ -53,6 +53,9 @@ pub fn run() {
             commands::set_window_size,
             commands::rename_speaker,
             commands::quick_ask,
+            commands::use_profile,
+            commands::save_profile,
+            commands::delete_profile,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Lingua Copilot");

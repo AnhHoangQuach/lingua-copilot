@@ -1,9 +1,11 @@
 // Settings screen: API keys, languages, behaviour.
 import { api } from '../api.js';
-import { $, errText } from '../dom.js';
+import { $, errText, showError } from '../dom.js';
 import { LANGS } from '../languages.js';
 import { clearAll } from './session.js';
-import { renderSummary } from './strip.js';
+import { fillProfiles, renderSummary } from './strip.js';
+
+let current = {}; // last settings from the core, for fields the form does not hold
 
 function fillLangSelects() {
   document.querySelectorAll('select.lang').forEach((sel) => {
@@ -69,7 +71,7 @@ async function tryProvider() {
   status.textContent = 'Đang thử...';
   const started = performance.now();
   try {
-    const r = await api.tryProvider(readForm($('settingsForm')));
+    const r = await api.tryProvider(formSettings());
     const secs = ((performance.now() - started) / 1000).toFixed(1);
     status.textContent = `Chạy được (${secs} giây). Ví dụ: "${r.suggestions[0]?.reply ?? ''}"`;
   } catch (e) {
@@ -85,8 +87,43 @@ function setView(view) {
   $('viewSettings').hidden = view !== 'settings';
 }
 
+function load(s) {
+  current = s;
+  fillProfiles($('profilePick'), s);
+  writeForm($('settingsForm'), s);
+  renderSummary(s);
+}
+
+const formSettings = () => ({ ...current, ...readForm($('settingsForm')) });
+
+// Picking a profile in Settings shows its fields; Save makes it stick.
+function previewProfile() {
+  const p = (current.profiles || []).find((x) => x.name === $('profilePick').value);
+  if (p) writeForm($('settingsForm'), { ...p, name: undefined });
+}
+
+async function saveAsProfile() {
+  const name = $('newProfileName').value.trim();
+  if (!name) { $('saveStatus').textContent = 'Nhập tên hồ sơ trước.'; return; }
+  try {
+    await api.saveSettings({ ...formSettings(), activeProfile: '' });
+    load(await api.saveProfile(name));
+    $('newProfileName').value = '';
+    $('saveStatus').textContent = `Đã lưu hồ sơ "${name}".`;
+  } catch (e) { $('saveStatus').textContent = errText(e); }
+}
+
+async function deleteProfile() {
+  const name = $('profilePick').value;
+  if (!name) return;
+  try {
+    load(await api.deleteProfile(name));
+    $('saveStatus').textContent = `Đã xoá hồ sơ "${name}".`;
+  } catch (e) { $('saveStatus').textContent = errText(e); }
+}
+
 export async function openSettings(section) {
-  writeForm($('settingsForm'), await api.getSettings());
+  load(await api.getSettings());
   showProviderFields();
   $('saveStatus').textContent = '';
   setView('settings');
@@ -150,16 +187,24 @@ export async function initSettings() {
   $('settingsForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      const saved = await api.saveSettings(readForm($('settingsForm')));
-      renderSummary(saved);
+      load(await api.saveSettings(formSettings()));
       closeSettings();
     } catch (err) {
       $('saveStatus').textContent = errText(err);
     }
   });
   api.appVersion().then((v) => { $('appVersion').textContent = `v${v} · macOS / Windows / Linux`; }).catch(() => {});
+  $('profilePick').addEventListener('change', previewProfile);
+  $('btnSaveProfile').addEventListener('click', saveAsProfile);
+  $('btnDeleteProfile').addEventListener('click', deleteProfile);
+  $('profileQuick').addEventListener('change', async (e) => {
+    try {
+      const name = e.target.value;
+      load(name ? await api.useProfile(name) : await api.saveSettings({ ...current, activeProfile: '' }));
+    } catch (err) { showError(err); }
+  });
   const s = await api.getSettings();
-  renderSummary(s);
+  load(s);
   const needsKey = s.provider === 'anthropic' && !s.anthropicKey;
   if (!s.sonioxKey || needsKey) await openSettings(s.sonioxKey ? 's-ai' : 's-speech');
 }

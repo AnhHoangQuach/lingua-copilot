@@ -21,7 +21,15 @@ function providerName(s) {
   }
 }
 
+export function fillProfiles(sel, s) {
+  sel.innerHTML = '';
+  sel.append(new Option(s.profiles?.length ? 'Không dùng hồ sơ' : 'Chưa có hồ sơ', ''));
+  for (const p of s.profiles || []) sel.append(new Option(p.name, p.name));
+  sel.value = s.activeProfile || '';
+}
+
 export function renderSummary(s) {
+  fillProfiles($('profileQuick'), s);
   const { from, to } = langPair(s);
   $('langFrom').textContent = from;
   $('langTo').textContent = to;

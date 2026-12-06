@@ -73,6 +73,10 @@
           <select id="micSource" aria-label="Micro"></select>
         </label>
         <span class="divider"></span>
+        <label class="chip-select" title="Hồ sơ cuộc gọi">
+          <svg><use href="#i-spark"/></svg>
+          <select id="profileQuick" aria-label="Hồ sơ cuộc gọi"></select>
+        </label>
         <button type="button" id="langSummary" class="lang-pair" title="Đổi ngôn ngữ trong Cài đặt">
           <span id="langFrom">Tự nhận</span><svg><use href="#i-right"/></svg><span id="langTo">VI</span>
         </button>
@@ -154,7 +158,8 @@
   <!-- ===== Settings ===== -->
   <main id="viewSettings" class="settings-shell" hidden>
     <nav class="side-nav" aria-label="Mục cài đặt">
-      <a href="#s-lang" class="active"><svg><use href="#i-translate"/></svg>Ngôn ngữ</a>
+      <a href="#s-profile" class="active"><svg><use href="#i-spark"/></svg>Hồ sơ cuộc gọi</a>
+      <a href="#s-lang"><svg><use href="#i-translate"/></svg>Ngôn ngữ</a>
       <a href="#s-ai"><svg><use href="#i-brain"/></svg>AI và giọng điệu</a>
       <a href="#s-speech"><svg><use href="#i-wave"/></svg>Nhận dạng giọng nói</a>
       <a href="#s-keys"><svg><use href="#i-keyboard"/></svg>Phím tắt và giao diện</a>
@@ -169,6 +174,21 @@
         </div>
         <span id="appVersion" class="mono muted"></span>
       </div>
+
+      <section id="s-profile" class="card-section">
+        <h2>Hồ sơ cuộc gọi</h2>
+        <p class="hint">Mỗi hồ sơ nhớ bối cảnh, giọng điệu, ngôn ngữ và từ khoá cho một kiểu cuộc gọi, ví dụ "Phỏng vấn công ty Nhật" hay "Họp khách Hàn". Sửa các mục bên dưới khi đang chọn một hồ sơ thì hồ sơ đó được cập nhật khi bấm Lưu.</p>
+        <div class="grid2">
+          <label class="field"><span>Đang dùng</span>
+            <select name="activeProfile" id="profilePick"></select></label>
+          <div class="field"><span>Lưu cài đặt hiện tại thành hồ sơ mới</span>
+            <div class="row-inline">
+              <input id="newProfileName" placeholder="Tên hồ sơ" />
+              <button type="button" id="btnSaveProfile" class="btn">Lưu hồ sơ</button>
+              <button type="button" id="btnDeleteProfile" class="icon-btn" title="Xoá hồ sơ đang chọn"><svg><use href="#i-trash"/></svg></button>
+            </div></div>
+        </div>
+      </section>
 
       <section id="s-lang" class="card-section">
         <h2>Ngôn ngữ</h2>

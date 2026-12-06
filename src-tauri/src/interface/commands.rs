@@ -90,3 +90,18 @@ pub fn rename_speaker(core: Core, voice: String, name: String) {
 pub fn quick_ask(core: Core, text: String) {
     core.inner().quick_ask(text);
 }
+
+#[tauri::command]
+pub fn use_profile(core: Core, name: String) -> Result<Settings, String> {
+    core.use_profile(&name)
+}
+
+#[tauri::command]
+pub fn save_profile(core: Core, name: String) -> Result<Settings, String> {
+    core.save_profile(&name)
+}
+
+#[tauri::command]
+pub fn delete_profile(core: Core, name: String) -> Result<Settings, String> {
+    core.delete_profile(&name)
+}

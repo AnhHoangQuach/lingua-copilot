@@ -62,10 +62,36 @@ impl Copilot {
         self.deps.settings.load()
     }
 
-    pub fn save_settings(&self, settings: Settings) -> Result<Settings, String> {
+    pub fn save_settings(&self, mut settings: Settings) -> Result<Settings, String> {
+        settings.sync_active_profile();
         self.deps.settings.save(&settings)?;
         self.deps.presenter.apply_window_prefs(&settings);
         Ok(self.deps.settings.load())
+    }
+
+    /// Switch the call setup to a saved profile.
+    pub fn use_profile(&self, name: &str) -> Result<Settings, String> {
+        let mut s = self.settings();
+        if !s.use_profile(name) {
+            return Err(format!("Không có hồ sơ \"{name}\"."));
+        }
+        self.deps.settings.save(&s)?;
+        Ok(s)
+    }
+
+    /// Save the current call setup as a named profile.
+    pub fn save_profile(&self, name: &str) -> Result<Settings, String> {
+        let mut s = self.settings();
+        s.save_profile(name)?;
+        self.deps.settings.save(&s)?;
+        Ok(s)
+    }
+
+    pub fn delete_profile(&self, name: &str) -> Result<Settings, String> {
+        let mut s = self.settings();
+        s.delete_profile(name);
+        self.deps.settings.save(&s)?;
+        Ok(s)
     }
 
     pub fn apply_window_prefs(&self) {

@@ -166,7 +166,7 @@ body.listening .bars i:nth-child(5) { animation-delay: -.3s; }
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 10px;
   border-radius: 8px; background: var(--s-high); border: 1px solid var(--outline); color: var(--primary); min-width: 0;
 }
-.chip-select select { border: 0; background: transparent; color: var(--on); height: 30px; padding: 0 22px 0 0; max-width: 300px; min-width: 0; text-overflow: ellipsis; }
+.chip-select select { border: 0; background: transparent; color: var(--on); height: 30px; padding: 0 22px 0 0; max-width: 210px; min-width: 0; text-overflow: ellipsis; }
 .chip-select select:focus { box-shadow: none; }
 #micField { padding-left: 8px; }
 .mini-switch { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; color: var(--on-var); font-size: 12px; font-weight: 500; }
@@ -404,3 +404,8 @@ input:checked + .track::after { transform: translateX(16px); background: var(--o
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--outline); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-track { background: transparent; }
+#profileQuick { max-width: 150px; }
+.strip { flex-wrap: nowrap; }
+.strip-left { flex-wrap: nowrap; overflow: hidden; }
+.strip-right { flex: none; }
+@media (max-width: 1000px) { .mini-switch span:last-child { display: none; } }
