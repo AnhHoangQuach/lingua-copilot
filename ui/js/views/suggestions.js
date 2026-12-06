@@ -10,12 +10,20 @@ const latencies = []; // this session's answer times, for the median
 
 const secs = (ms) => (ms / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 });
 
-function timing(ms) {
+let firstMs = 0; // time to the first card of the current answer
+
+function timing(ms, partial) {
   if (!ms) return '';
-  latencies.push(ms);
+  if (!firstMs) {
+    firstMs = ms;
+    latencies.push(ms); // the median counts time to the first card
+  }
+  if (partial) return ` · ${secs(ms)} giây, đang viết thêm...`;
   const sorted = [...latencies].sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)];
-  return ` · ${secs(ms)} giây${latencies.length > 2 ? ` (trung vị ${secs(median)})` : ''}`;
+  const done = ms - firstMs > 300 ? `, xong sau ${secs(ms)}` : '';
+  const med = latencies.length > 2 ? ` · trung vị ${secs(median)} giây` : '';
+  return ` · ${secs(firstMs)} giây${done}${med}`;
 }
 
 export async function copyReply(text, btn) {
@@ -49,7 +57,7 @@ export function renderSuggestions(result) {
   const label = !result.turn_id && !result.heard_translation
     ? '· cách nói ý của bạn'
     : result.heard_language ? `· cho câu ${langLabel(result.heard_language)}` : '';
-  $('suggestStatus').textContent = label + timing(result.latency_ms);
+  $('suggestStatus').textContent = label + timing(result.latency_ms, result.partial);
   const box = $('suggestions');
   box.innerHTML = '';
   result.suggestions.forEach((s, i) => {
@@ -69,6 +77,7 @@ export function renderSuggestions(result) {
 }
 
 export function showThinking() {
+  firstMs = 0;
   $('suggestStatus').innerHTML = '';
   $('suggestStatus').append(el('span', 'spinner'), document.createTextNode(' đang nghĩ...'));
 }

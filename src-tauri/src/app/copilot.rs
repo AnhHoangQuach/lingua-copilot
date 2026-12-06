@@ -2,7 +2,7 @@
 //! for reply suggestions when the other person finishes a turn.
 
 use super::ports::{
-    AudioInput, ModelCatalog, PcmSink, Presenter, ReplySuggester, RunningCapture,
+    AudioInput, ModelCatalog, PartialSink, PcmSink, Presenter, ReplySuggester, RunningCapture,
     SettingsRepository, SpeechToText, StreamOptions,
 };
 use crate::domain::audio::SourceList;
@@ -248,7 +248,11 @@ impl Copilot {
         );
         self.deps
             .suggester
-            .suggest(&SuggestRequest::replies(vec![sample]), &settings)
+            .suggest(
+                &SuggestRequest::replies(vec![sample]),
+                &settings,
+                Arc::new(|_| {}),
+            )
             .await
     }
 
@@ -288,8 +292,24 @@ impl Copilot {
         self.deps.presenter.suggest_loading();
         let me = self.clone();
         let started = std::time::Instant::now();
+        // First cards show while the rest are still being written.
+        let presenter = self.deps.presenter.clone();
+        let only_addressed = settings.only_when_addressed;
+        let partial: PartialSink = Arc::new(move |mut r: SuggestResult| {
+            if only_addressed && !r.addressed_to_me {
+                return;
+            }
+            r.turn_id = turn_id;
+            r.latency_ms = started.elapsed().as_millis() as u64;
+            presenter.suggest_result(&r);
+        });
         let task = self.deps.runtime.spawn(async move {
-            match me.deps.suggester.suggest(&request, &settings).await {
+            match me
+                .deps
+                .suggester
+                .suggest(&request, &settings, partial)
+                .await
+            {
                 Ok(mut result) => {
                     result.turn_id = turn_id;
                     result.latency_ms = started.elapsed().as_millis() as u64;
@@ -384,6 +404,7 @@ mod tests {
             &'a self,
             req: &'a SuggestRequest,
             settings: &'a Settings,
+            _: PartialSink,
         ) -> BoxFuture<'a, Result<SuggestResult, String>> {
             self.calls.lock().unwrap().push(req.turns.len());
             self.only_when_addressed
@@ -399,6 +420,7 @@ mod tests {
                     addressed_reason: String::new(),
                     turn_id: 0,
                     latency_ms: 0,
+                    partial: false,
                     suggestions: vec![Suggestion {
                         intent: "chào".into(),
                         reply: "Hi!".into(),

@@ -153,6 +153,43 @@ pub fn parse_suggestions(text: &str, who: &str) -> Result<SuggestResult, String>
     serde_json::from_str(json).map_err(|e| format!("Kết quả từ {who} không đọc được: {e}"))
 }
 
+/// Read an answer that is still streaming in: everything up to the last
+/// complete suggestion, or None while not even one is complete.
+pub fn parse_partial(text: &str) -> Option<SuggestResult> {
+    let key = text.find("\"suggestions\"")?;
+    let open = key + text[key..].find('[')?;
+    let (mut depth, mut in_str, mut escaped) = (0i32, false, false);
+    let mut last_end = None;
+    for (i, c) in text[open + 1..].char_indices() {
+        if in_str {
+            match c {
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => in_str = false,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '"' => in_str = true,
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    last_end = Some(open + 1 + i + 1);
+                }
+            }
+            ']' if depth == 0 => break,
+            _ => {}
+        }
+    }
+    let end = last_end?;
+    let start = text.find('{')?;
+    let mut r: SuggestResult = serde_json::from_str(&format!("{}]}}", &text[start..end])).ok()?;
+    r.partial = true;
+    Some(r)
+}
+
 /// The instructions plus the schema, for providers that only take one prompt.
 pub fn single_prompt(req: &SuggestRequest, s: &Settings) -> String {
     format!(
@@ -260,6 +297,18 @@ mod tests {
     #[test]
     fn schema_is_strict() {
         check_strict(&output_schema());
+    }
+
+    #[test]
+    fn reads_complete_cards_from_a_half_written_answer() {
+        let full = r#"{"heard_language":"en","heard_translation":"Chào","addressed_to_me":true,"addressed_reason":"hỏi bạn","suggestions":[{"intent":"A","reply":"One {x} \"q\"","meaning":"m","pronunciation":""},{"intent":"B","reply":"Two","meaning":"m","pronunciation":""}]}"#;
+        assert!(parse_partial(&full[..60]).is_none());
+        let cut = full.find(r#",{"intent":"B""#).unwrap() + 12;
+        let r = parse_partial(&full[..cut]).unwrap();
+        assert!(r.partial);
+        assert_eq!(r.suggestions.len(), 1);
+        assert_eq!(r.suggestions[0].reply, "One {x} \"q\"");
+        assert_eq!(parse_partial(full).unwrap().suggestions.len(), 2);
     }
 
     #[test]

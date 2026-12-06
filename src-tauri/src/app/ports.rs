@@ -53,11 +53,16 @@ pub trait SpeechToText: Send + Sync {
     fn open(&self, opts: StreamOptions, on_event: SpeechCallback) -> PcmSink;
 }
 
+/// Receives replies while they are still being written (first card first).
+/// Providers that cannot stream never call it.
+pub type PartialSink = Arc<dyn Fn(SuggestResult) + Send + Sync>;
+
 pub trait ReplySuggester: Send + Sync {
     fn suggest<'a>(
         &'a self,
         request: &'a SuggestRequest,
         settings: &'a Settings,
+        partial: PartialSink,
     ) -> BoxFuture<'a, Result<SuggestResult, String>>;
 }
 

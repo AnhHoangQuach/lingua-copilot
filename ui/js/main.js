@@ -28,7 +28,7 @@ async function main() {
   await events.onSuggestResult((r) => {
     showError(null);
     renderSuggestions(r);
-    liveOrIdle();
+    if (!r.partial) liveOrIdle();
     rerenderTranscript();
   });
   await events.onSuggestError((msg) => { clearStatus(); showError(msg); liveOrIdle(); });

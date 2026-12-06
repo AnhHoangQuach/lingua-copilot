@@ -5,7 +5,7 @@ mod cli;
 mod openai_compat;
 mod prompt;
 
-use crate::app::ports::{BoxFuture, ModelCatalog, ReplySuggester};
+use crate::app::ports::{BoxFuture, ModelCatalog, PartialSink, ReplySuggester};
 use crate::domain::settings::{Provider, Settings};
 use crate::domain::suggestion::{SuggestRequest, SuggestResult};
 use std::path::PathBuf;
@@ -42,10 +42,11 @@ impl ReplySuggester for LlmRouter {
         &'a self,
         req: &'a SuggestRequest,
         s: &'a Settings,
+        partial: PartialSink,
     ) -> BoxFuture<'a, Result<SuggestResult, String>> {
         Box::pin(async move {
             match s.provider {
-                Provider::Anthropic => anthropic::suggest(&self.cloud, req, s).await,
+                Provider::Anthropic => anthropic::suggest(&self.cloud, req, s, &partial).await,
                 Provider::OpenaiCompatible => openai_compat::suggest(&self.local, req, s).await,
                 Provider::ClaudeCode => {
                     cli::suggest(cli::Tool::ClaudeCode, req, s, &self.work_dir).await
@@ -147,7 +148,7 @@ mod tests {
             ..Settings::default()
         };
         let r = router
-            .suggest(&SuggestRequest::replies(turns()), &s)
+            .suggest(&SuggestRequest::replies(turns()), &s, Arc::new(|_| {}))
             .await
             .unwrap();
         assert_eq!(r.suggestions[0].reply, "Nice to meet you too!");
@@ -169,7 +170,7 @@ mod tests {
             ..Settings::default()
         };
         let err = router
-            .suggest(&SuggestRequest::replies(turns()), &s)
+            .suggest(&SuggestRequest::replies(turns()), &s, Arc::new(|_| {}))
             .await
             .unwrap_err();
         assert!(err.contains("Ollama"), "{err}");
@@ -205,7 +206,9 @@ mod tests {
                 provider,
                 ..Settings::default()
             };
-            let r = router.suggest(&SuggestRequest::replies(turns()), &s).await;
+            let r = router
+                .suggest(&SuggestRequest::replies(turns()), &s, Arc::new(|_| {}))
+                .await;
             assert_eq!(r.unwrap().heard_translation, "Chào bạn", "{provider:?}");
         }
         // Temporary files are cleaned up.

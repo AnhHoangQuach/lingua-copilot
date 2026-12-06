@@ -29,6 +29,9 @@ pub struct SuggestResult {
     /// Milliseconds from the request to the answer; set by the app.
     #[serde(default)]
     pub latency_ms: u64,
+    /// More replies are still being written.
+    #[serde(default)]
+    pub partial: bool,
 }
 
 fn yes() -> bool {
