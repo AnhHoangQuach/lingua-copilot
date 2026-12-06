@@ -5,9 +5,8 @@
 use super::prompt::{
     build_user_message, output_schema, parse_suggestions, single_prompt, SYSTEM_PROMPT,
 };
-use crate::domain::conversation::Turn;
 use crate::domain::settings::Settings;
-use crate::domain::suggestion::SuggestResult;
+use crate::domain::suggestion::{SuggestRequest, SuggestResult};
 use serde_json::Value;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -164,7 +163,7 @@ pub fn read_claude_output(stdout: &str) -> Result<SuggestResult, String> {
 
 pub async fn suggest(
     tool: Tool,
-    turns: &[Turn],
+    req: &SuggestRequest,
     s: &Settings,
     work_dir: &Path,
 ) -> Result<SuggestResult, String> {
@@ -183,12 +182,12 @@ pub async fn suggest(
     let schema_file = work_dir.join(format!("{id}.schema.json"));
     let answer_file = work_dir.join(format!("{id}.answer.json"));
     let stdin_text = match tool {
-        Tool::ClaudeCode => build_user_message(turns, s),
+        Tool::ClaudeCode => build_user_message(req, s),
         Tool::Codex => {
             tokio::fs::write(&schema_file, output_schema().to_string())
                 .await
                 .map_err(|e| e.to_string())?;
-            single_prompt(turns, s)
+            single_prompt(req, s)
         }
     };
 

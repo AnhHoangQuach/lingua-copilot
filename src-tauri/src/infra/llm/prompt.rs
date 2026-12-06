@@ -3,7 +3,7 @@
 
 use crate::domain::conversation::{Speaker, Turn};
 use crate::domain::settings::Settings;
-use crate::domain::suggestion::SuggestResult;
+use crate::domain::suggestion::{SuggestRequest, SuggestResult};
 use serde_json::{json, Value};
 
 pub const SYSTEM_PROMPT: &str = "You are a live conversation copilot. The user is on a video call with someone who may speak a different language. You receive a rolling transcript produced by speech recognition: lines marked THEM are the other people on the call, lines marked ME are the user. In a group call several people speak; THEM lines then carry a label such as (speaker 2) or the name the user gave that person.
@@ -99,7 +99,7 @@ pub fn format_transcript(turns: &[Turn]) -> String {
         .join("\n")
 }
 
-pub fn build_user_message(turns: &[Turn], s: &Settings) -> String {
+pub fn build_user_message(req: &SuggestRequest, s: &Settings) -> String {
     let my_lang = lang_name(&s.my_language).unwrap_or("Tiếng Việt");
     let reply_lang = lang_name(&s.reply_language).unwrap_or("same as THEM");
     let n = s.num_suggestions.clamp(1, 5);
@@ -130,8 +130,15 @@ pub fn build_user_message(turns: &[Turn], s: &Settings) -> String {
     lines.push(format!("Number of reply options: {n}"));
     lines.push(String::new());
     lines.push("<transcript>".into());
-    lines.push(format_transcript(turns));
+    lines.push(format_transcript(&req.turns));
     lines.push("</transcript>".into());
+    if let Some(want) = req.want.as_deref().map(str::trim).filter(|w| !w.is_empty()) {
+        lines.push(String::new());
+        lines.push(format!("<i_want_to_say>{want}</i_want_to_say>"));
+        lines.push(format!(
+            "Quick ask: I wrote above, in my own words, what I want to say next. Instead of replying to THEM, give {n} natural ways to say it in the reply language that fit this conversation, from short to fuller. Set addressed_to_me to true and heard_translation to an empty string."
+        ));
+    }
     lines.join("\n")
 }
 
@@ -147,11 +154,11 @@ pub fn parse_suggestions(text: &str, who: &str) -> Result<SuggestResult, String>
 }
 
 /// The instructions plus the schema, for providers that only take one prompt.
-pub fn single_prompt(turns: &[Turn], s: &Settings) -> String {
+pub fn single_prompt(req: &SuggestRequest, s: &Settings) -> String {
     format!(
         "{SYSTEM_PROMPT}\n\nAnswer with only one JSON object matching this JSON Schema, no other text:\n{}\n\n{}",
         output_schema(),
-        build_user_message(turns, s)
+        build_user_message(req, s)
     )
 }
 
@@ -181,7 +188,7 @@ mod tests {
             persona: "Tôi là dev.".into(),
             ..Settings::default()
         };
-        let m = build_user_message(&turns, &s);
+        let m = build_user_message(&SuggestRequest::replies(turns), &s);
         assert!(m.contains("THEM [en]: Can we start?"));
         assert!(m.contains("ME [vi]: Vâng ạ"));
         assert!(m.contains("Reply language: same as THEM"));
@@ -237,9 +244,17 @@ mod tests {
             only_when_addressed: false,
             ..Settings::default()
         };
-        let m = build_user_message(&[], &s);
+        let m = build_user_message(&SuggestRequest::default(), &s);
         assert!(m.contains("My name (what people call me): Hoàng"));
         assert!(m.contains("Only suggest when addressed to me: no"));
+        assert!(!m.contains("Quick ask"));
+        let ask = SuggestRequest {
+            turns: vec![],
+            want: Some(" xin dời họp sang thứ năm ".into()),
+        };
+        let m = build_user_message(&ask, &s);
+        assert!(m.contains("<i_want_to_say>xin dời họp sang thứ năm</i_want_to_say>"));
+        assert!(m.contains("Quick ask"));
     }
 
     #[test]

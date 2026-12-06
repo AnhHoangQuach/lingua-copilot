@@ -2,9 +2,9 @@
 //! the driven ports, `interface` implements `Presenter` and drives `Copilot`.
 
 use crate::domain::audio::SourceList;
-use crate::domain::conversation::{Snapshot, Turn};
+use crate::domain::conversation::Snapshot;
 use crate::domain::settings::Settings;
-use crate::domain::suggestion::SuggestResult;
+use crate::domain::suggestion::{SuggestRequest, SuggestResult};
 use crate::domain::transcript::SpeechEvent;
 use std::{future::Future, pin::Pin, sync::Arc};
 
@@ -56,7 +56,7 @@ pub trait SpeechToText: Send + Sync {
 pub trait ReplySuggester: Send + Sync {
     fn suggest<'a>(
         &'a self,
-        turns: &'a [Turn],
+        request: &'a SuggestRequest,
         settings: &'a Settings,
     ) -> BoxFuture<'a, Result<SuggestResult, String>>;
 }

@@ -2,9 +2,8 @@
 //! llama.cpp, vLLM, Jan, or a cloud provider.
 
 use super::prompt::{build_user_message, output_schema, parse_suggestions, SYSTEM_PROMPT};
-use crate::domain::conversation::Turn;
 use crate::domain::settings::Settings;
-use crate::domain::suggestion::SuggestResult;
+use crate::domain::suggestion::{SuggestRequest, SuggestResult};
 use serde_json::{json, Value};
 
 fn endpoint(base_url: &str, path: &str) -> String {
@@ -13,7 +12,7 @@ fn endpoint(base_url: &str, path: &str) -> String {
 
 /// `structured` asks the server to enforce the schema. Servers without
 /// schema support get JSON mode, and the schema is in the prompt either way.
-pub fn build_body(turns: &[Turn], s: &Settings, structured: bool) -> Value {
+pub fn build_body(req: &SuggestRequest, s: &Settings, structured: bool) -> Value {
     let system = format!(
         "{SYSTEM_PROMPT}\n\nAnswer with only one JSON object matching this JSON Schema:\n{}",
         output_schema()
@@ -27,7 +26,7 @@ pub fn build_body(turns: &[Turn], s: &Settings, structured: bool) -> Value {
         "model": s.local_model.trim(),
         "messages": [
             {"role": "system", "content": system},
-            {"role": "user", "content": build_user_message(turns, s)}
+            {"role": "user", "content": build_user_message(req, s)}
         ],
         "temperature": 0.4,
         "stream": false,
@@ -62,7 +61,7 @@ fn describe_status(status: u16, body: &str) -> String {
 
 pub async fn suggest(
     http: &reqwest::Client,
-    turns: &[Turn],
+    req: &SuggestRequest,
     s: &Settings,
 ) -> Result<SuggestResult, String> {
     if s.local_model.trim().is_empty() {
@@ -70,7 +69,7 @@ pub async fn suggest(
     }
     let url = endpoint(&s.local_base_url, "chat/completions");
     for structured in [true, false] {
-        let mut req = http.post(&url).json(&build_body(turns, s, structured));
+        let mut req = http.post(&url).json(&build_body(req, s, structured));
         if !s.local_api_key.is_empty() {
             req = req.bearer_auth(&s.local_api_key);
         }
@@ -133,7 +132,7 @@ mod tests {
             local_model: "qwen3:8b".into(),
             ..Settings::default()
         };
-        let b = build_body(&[], &s, true);
+        let b = build_body(&SuggestRequest::default(), &s, true);
         assert_eq!(b["model"], "qwen3:8b");
         assert_eq!(b["response_format"]["type"], "json_schema");
         assert_eq!(
@@ -141,7 +140,7 @@ mod tests {
             output_schema()
         );
         assert_eq!(
-            build_body(&[], &s, false)["response_format"]["type"],
+            build_body(&SuggestRequest::default(), &s, false)["response_format"]["type"],
             "json_object"
         );
         assert_eq!(

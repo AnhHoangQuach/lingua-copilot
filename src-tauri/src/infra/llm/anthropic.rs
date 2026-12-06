@@ -2,16 +2,15 @@
 //! Anthropic SDK for Rust).
 
 use super::prompt::{build_user_message, output_schema, parse_suggestions, SYSTEM_PROMPT};
-use crate::domain::conversation::Turn;
 use crate::domain::settings::Settings;
-use crate::domain::suggestion::SuggestResult;
+use crate::domain::suggestion::{SuggestRequest, SuggestResult};
 use serde_json::{json, Value};
 
 const API_URL: &str = "https://api.anthropic.com/v1/messages";
 const API_VERSION: &str = "2026-10-21";
 const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
 
-pub fn build_body(turns: &[Turn], s: &Settings, with_fallback: bool) -> Value {
+pub fn build_body(req: &SuggestRequest, s: &Settings, with_fallback: bool) -> Value {
     let model = if s.model.is_empty() {
         "claude-opus-5-5"
     } else {
@@ -25,7 +24,7 @@ pub fn build_body(turns: &[Turn], s: &Settings, with_fallback: bool) -> Value {
             "effort": "low",
             "format": {"type": "json_schema", "schema": output_schema()}
         },
-        "messages": [{"role": "user", "content": build_user_message(turns, s)}]
+        "messages": [{"role": "user", "content": build_user_message(req, s)}]
     });
     if with_fallback {
         body["fallbacks"] = json!("default");
@@ -67,7 +66,7 @@ pub fn parse_response(v: &Value) -> Result<SuggestResult, String> {
 
 pub async fn suggest(
     client: &reqwest::Client,
-    turns: &[Turn],
+    req: &SuggestRequest,
     s: &Settings,
 ) -> Result<SuggestResult, String> {
     let key = if s.anthropic_key.is_empty() {
@@ -87,7 +86,7 @@ pub async fn suggest(
             .post(&url)
             .header("x-api-key", &key)
             .header("anthropic-version", API_VERSION)
-            .json(&build_body(turns, s, with_fallback));
+            .json(&build_body(req, s, with_fallback));
         if with_fallback {
             req = req.header("anthropic-beta", FALLBACK_BETA);
         }
@@ -119,11 +118,13 @@ mod tests {
     #[test]
     fn body_shape() {
         let s = Settings::default();
-        let b = build_body(&[], &s, true);
+        let b = build_body(&SuggestRequest::default(), &s, true);
         assert_eq!(b["model"], "claude-opus-5-5");
         assert_eq!(b["fallbacks"], "default");
         assert_eq!(b["output_config"]["effort"], "low");
-        assert!(build_body(&[], &s, false).get("fallbacks").is_none());
+        assert!(build_body(&SuggestRequest::default(), &s, false)
+            .get("fallbacks")
+            .is_none());
     }
 
     #[test]

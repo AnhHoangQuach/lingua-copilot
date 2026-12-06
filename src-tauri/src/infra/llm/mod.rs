@@ -6,9 +6,8 @@ mod openai_compat;
 mod prompt;
 
 use crate::app::ports::{BoxFuture, ModelCatalog, ReplySuggester};
-use crate::domain::conversation::Turn;
 use crate::domain::settings::{Provider, Settings};
-use crate::domain::suggestion::SuggestResult;
+use crate::domain::suggestion::{SuggestRequest, SuggestResult};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -41,17 +40,17 @@ impl LlmRouter {
 impl ReplySuggester for LlmRouter {
     fn suggest<'a>(
         &'a self,
-        turns: &'a [Turn],
+        req: &'a SuggestRequest,
         s: &'a Settings,
     ) -> BoxFuture<'a, Result<SuggestResult, String>> {
         Box::pin(async move {
             match s.provider {
-                Provider::Anthropic => anthropic::suggest(&self.cloud, turns, s).await,
-                Provider::OpenaiCompatible => openai_compat::suggest(&self.local, turns, s).await,
+                Provider::Anthropic => anthropic::suggest(&self.cloud, req, s).await,
+                Provider::OpenaiCompatible => openai_compat::suggest(&self.local, req, s).await,
                 Provider::ClaudeCode => {
-                    cli::suggest(cli::Tool::ClaudeCode, turns, s, &self.work_dir).await
+                    cli::suggest(cli::Tool::ClaudeCode, req, s, &self.work_dir).await
                 }
-                Provider::Codex => cli::suggest(cli::Tool::Codex, turns, s, &self.work_dir).await,
+                Provider::Codex => cli::suggest(cli::Tool::Codex, req, s, &self.work_dir).await,
             }
         })
     }
@@ -70,7 +69,7 @@ impl ModelCatalog for LlmRouter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::conversation::Conversation;
+    use crate::domain::conversation::{Conversation, Turn};
     use std::sync::{Arc, Mutex};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
@@ -147,7 +146,10 @@ mod tests {
             local_model: "qwen3:8b".into(),
             ..Settings::default()
         };
-        let r = router.suggest(&turns(), &s).await.unwrap();
+        let r = router
+            .suggest(&SuggestRequest::replies(turns()), &s)
+            .await
+            .unwrap();
         assert_eq!(r.suggestions[0].reply, "Nice to meet you too!");
         let bodies = seen.lock().unwrap().clone();
         assert_eq!(bodies.len(), 2, "schema attempt, then JSON mode");
@@ -166,7 +168,10 @@ mod tests {
             local_model: "x".into(),
             ..Settings::default()
         };
-        let err = router.suggest(&turns(), &s).await.unwrap_err();
+        let err = router
+            .suggest(&SuggestRequest::replies(turns()), &s)
+            .await
+            .unwrap_err();
         assert!(err.contains("Ollama"), "{err}");
     }
 
@@ -200,7 +205,7 @@ mod tests {
                 provider,
                 ..Settings::default()
             };
-            let r = router.suggest(&turns(), &s).await;
+            let r = router.suggest(&SuggestRequest::replies(turns()), &s).await;
             assert_eq!(r.unwrap().heard_translation, "Chào bạn", "{provider:?}");
         }
         // Temporary files are cleaned up.

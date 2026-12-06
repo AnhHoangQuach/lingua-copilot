@@ -244,6 +244,9 @@ input.rename { height: 22px; width: 140px; padding: 0 6px; font-size: 12px; bord
 .card:first-child { background: var(--s-high); border-color: var(--primary); }
 .card:hover { border-color: var(--primary); }
 .card header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.quick-ask { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 10px; background: var(--s-high); border: 1px solid var(--outline); color: var(--primary); }
+.quick-ask:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent); }
+.quick-ask input { border: 0; background: transparent; height: 30px; padding: 0; box-shadow: none !important; }
 .card .intent { font-size: 12px; font-weight: 500; color: var(--primary); }
 .card .reply { font-size: 15px; line-height: 23px; color: var(--on); user-select: text; }
 .card:first-child .reply { font-size: 16px; line-height: 24px; }

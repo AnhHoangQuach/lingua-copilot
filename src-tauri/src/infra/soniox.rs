@@ -219,7 +219,11 @@ async fn connect_once(
         Err(tokio_tungstenite::tungstenite::Error::Http(resp)) => {
             let code = resp.status().as_u16();
             let msg = format!("Soniox từ chối kết nối (HTTP {code}). Kiểm tra Soniox API key.");
-            return if code >= 500 { lost(msg, false) } else { Outcome::Fatal(msg) };
+            return if code >= 500 {
+                lost(msg, false)
+            } else {
+                Outcome::Fatal(msg)
+            };
         }
         Err(e) => return lost(format!("Không kết nối được Soniox: {e}"), false),
     };
@@ -339,7 +343,15 @@ mod tests {
 
     #[test]
     fn config_has_translation_and_format() {
-        let c = config_message("k", 16000, &["ja".into()], Some("vi"), true, &["Kubernetes".into(), " ".into()], "Phỏng vấn backend");
+        let c = config_message(
+            "k",
+            16000,
+            &["ja".into()],
+            Some("vi"),
+            true,
+            &["Kubernetes".into(), " ".into()],
+            "Phỏng vấn backend",
+        );
         assert_eq!(c["context"]["terms"], json!(["Kubernetes"]));
         assert_eq!(c["context"]["text"], "Phỏng vấn backend");
         assert_eq!(c["enable_speaker_diarization"], true);

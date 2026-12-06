@@ -7,7 +7,7 @@ import { initSession, isListening, setListening } from './views/session.js';
 import { initSettings } from './views/settings.js';
 import { initSources } from './views/sources.js';
 import { setStatus } from './views/status.js';
-import { clearStatus, initSuggestionKeys, renderSuggestions, showThinking } from './views/suggestions.js';
+import { clearStatus, initQuickAsk, initSuggestionKeys, renderSuggestions, showThinking } from './views/suggestions.js';
 import { renderTranscript } from './views/transcript.js';
 
 let lastSnapshot = null;
@@ -21,6 +21,7 @@ async function main() {
   initSession();
   initCompact();
   initSuggestionKeys();
+  initQuickAsk();
 
   await events.onTranscript((snap) => { lastSnapshot = snap; renderTranscript(snap, isListening()); });
   await events.onSuggestLoading(() => { showThinking(); setStatus('thinking'); });

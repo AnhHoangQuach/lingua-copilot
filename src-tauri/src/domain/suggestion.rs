@@ -1,5 +1,6 @@
 //! Reply suggestions shown to the user.
 
+use super::conversation::Turn;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -32,4 +33,18 @@ pub struct SuggestResult {
 
 fn yes() -> bool {
     true
+}
+
+/// What the reply writer gets: the recent turns and, for "quick ask", what
+/// the user wants to say in their own words.
+#[derive(Clone, Debug, Default)]
+pub struct SuggestRequest {
+    pub turns: Vec<Turn>,
+    pub want: Option<String>,
+}
+
+impl SuggestRequest {
+    pub fn replies(turns: Vec<Turn>) -> Self {
+        Self { turns, want: None }
+    }
 }

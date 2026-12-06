@@ -46,7 +46,10 @@ export function renderSuggestions(result) {
     return false;
   }
   $('suggestions').classList.remove('stale');
-  $('suggestStatus').textContent = (result.heard_language ? `· cho câu ${langLabel(result.heard_language)}` : '') + timing(result.latency_ms);
+  const label = !result.turn_id && !result.heard_translation
+    ? '· cách nói ý của bạn'
+    : result.heard_language ? `· cho câu ${langLabel(result.heard_language)}` : '';
+  $('suggestStatus').textContent = label + timing(result.latency_ms);
   const box = $('suggestions');
   box.innerHTML = '';
   result.suggestions.forEach((s, i) => {
@@ -80,6 +83,16 @@ export function resetSuggestions() {
   $('suggestions').append(el('p', 'empty', EMPTY));
   clearStatus();
   showSuggestions([]);
+}
+
+export function initQuickAsk() {
+  $('quickAsk').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = $('quickText').value.trim();
+    if (!text) return;
+    api.quickAsk(text);
+    $('quickText').value = '';
+  });
 }
 
 export function initSuggestionKeys() {

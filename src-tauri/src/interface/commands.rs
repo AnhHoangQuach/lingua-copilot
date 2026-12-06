@@ -85,3 +85,8 @@ pub fn set_window_size(app: AppHandle, width: f64, height: f64) -> Result<(), St
 pub fn rename_speaker(core: Core, voice: String, name: String) {
     core.rename_speaker(&voice, &name);
 }
+
+#[tauri::command]
+pub fn quick_ask(core: Core, text: String) {
+    core.inner().quick_ask(text);
+}

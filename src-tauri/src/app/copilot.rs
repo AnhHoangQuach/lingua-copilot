@@ -8,7 +8,7 @@ use super::ports::{
 use crate::domain::audio::SourceList;
 use crate::domain::conversation::{Conversation, Speaker, Turn};
 use crate::domain::settings::Settings;
-use crate::domain::suggestion::SuggestResult;
+use crate::domain::suggestion::{SuggestRequest, SuggestResult};
 use crate::domain::transcript::SpeechEvent;
 use std::sync::{Arc, Mutex, Weak};
 use tokio::runtime::Handle;
@@ -220,7 +220,10 @@ impl Copilot {
             "Hi, nice to meet you. Could you tell me a bit about yourself?",
             "en",
         );
-        self.deps.suggester.suggest(&[sample], &settings).await
+        self.deps
+            .suggester
+            .suggest(&SuggestRequest::replies(vec![sample]), &settings)
+            .await
     }
 
     /// Ask for replies to the latest turns; a newer request cancels the one in flight.
@@ -236,22 +239,44 @@ impl Copilot {
         if asked {
             settings.only_when_addressed = false;
         }
+        self.run_suggester(SuggestRequest::replies(turns), settings, turn_id);
+    }
+
+    /// Quick ask: the user typed what they want to say in their own words;
+    /// get ways to say it in the other person's language.
+    pub fn quick_ask(self: &Arc<Self>, want: String) {
+        if want.trim().is_empty() {
+            return;
+        }
+        let turns = self.conversation.lock().unwrap().recent(CONTEXT_TURNS);
+        let mut settings = self.settings();
+        settings.only_when_addressed = false;
+        let request = SuggestRequest {
+            turns,
+            want: Some(want),
+        };
+        self.run_suggester(request, settings, 0);
+    }
+
+    fn run_suggester(self: &Arc<Self>, request: SuggestRequest, settings: Settings, turn_id: u64) {
         self.deps.presenter.suggest_loading();
         let me = self.clone();
         let started = std::time::Instant::now();
         let task = self.deps.runtime.spawn(async move {
-            match me.deps.suggester.suggest(&turns, &settings).await {
+            match me.deps.suggester.suggest(&request, &settings).await {
                 Ok(mut result) => {
                     result.turn_id = turn_id;
                     result.latency_ms = started.elapsed().as_millis() as u64;
                     if settings.only_when_addressed && !result.addressed_to_me {
                         result.suggestions.clear();
                     }
-                    me.conversation
-                        .lock()
-                        .unwrap()
-                        .attach_translation(result.heard_translation.clone());
-                    me.publish_transcript();
+                    if request.want.is_none() {
+                        me.conversation
+                            .lock()
+                            .unwrap()
+                            .attach_translation(result.heard_translation.clone());
+                        me.publish_transcript();
+                    }
                     me.deps.presenter.suggest_result(&result);
                 }
                 Err(msg) => me.deps.presenter.suggest_error(&msg),
@@ -331,10 +356,10 @@ mod tests {
     impl ReplySuggester for FakeSuggester {
         fn suggest<'a>(
             &'a self,
-            turns: &'a [Turn],
+            req: &'a SuggestRequest,
             settings: &'a Settings,
         ) -> BoxFuture<'a, Result<SuggestResult, String>> {
-            self.calls.lock().unwrap().push(turns.len());
+            self.calls.lock().unwrap().push(req.turns.len());
             self.only_when_addressed
                 .lock()
                 .unwrap()
@@ -571,5 +596,20 @@ mod tests {
         h.copilot.rename_speaker("2", "Tanaka");
         let turns = h.copilot.conversation.lock().unwrap().recent(5);
         assert_eq!(turns[0].name.as_deref(), Some("Tanaka"));
+    }
+
+    #[tokio::test]
+    async fn quick_ask_works_without_anyone_speaking() {
+        let h = harness("key");
+        h.suggester
+            .not_addressed
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        h.copilot.quick_ask("  ".into());
+        settle().await;
+        assert!(h.suggester.calls.lock().unwrap().is_empty());
+        h.copilot.quick_ask("xin dời họp".into());
+        settle().await;
+        // Always answered, even though the fake says "not addressed".
+        assert!(h.presenter.has("result:Hi!:turn0"));
     }
 }

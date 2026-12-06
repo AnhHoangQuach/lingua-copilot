@@ -13,6 +13,7 @@ export const api = {
   saveSettings: (settings) => invoke('save_settings', { settings }),
   listModels: (baseUrl, apiKey) => invoke('list_models', { baseUrl, apiKey }),
   tryProvider: (settings) => invoke('try_provider', { settings }),
+  quickAsk: (text) => invoke('quick_ask', { text }),
   renameSpeaker: (voice, name) => invoke('rename_speaker', { voice, name }),
   setWindowSize: (width, height) => invoke('set_window_size', { width, height }),
   appVersion: () => window.__TAURI__.app.getVersion(),
