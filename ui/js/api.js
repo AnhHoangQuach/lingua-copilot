@@ -13,6 +13,8 @@ export const api = {
   saveSettings: (settings) => invoke('save_settings', { settings }),
   listModels: (baseUrl, apiKey) => invoke('list_models', { baseUrl, apiKey }),
   tryProvider: (settings) => invoke('try_provider', { settings }),
+  setWindowSize: (width, height) => invoke('set_window_size', { width, height }),
+  appVersion: () => window.__TAURI__.app.getVersion(),
 };
 
 // Events pushed by the core.

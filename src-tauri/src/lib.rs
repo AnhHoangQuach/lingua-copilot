@@ -50,6 +50,7 @@ pub fn run() {
             commands::list_models,
             commands::try_provider,
             commands::copy_text,
+            commands::set_window_size,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Lingua Copilot");

@@ -1,25 +1,33 @@
 // Entry point: wire views to core events.
 import { events } from './api.js';
 import { showError } from './dom.js';
+import { initTheme } from './theme.js';
+import { initCompact } from './views/compact.js';
 import { initSession, isListening, setListening } from './views/session.js';
 import { initSettings } from './views/settings.js';
 import { initSources } from './views/sources.js';
+import { setStatus } from './views/status.js';
 import { clearStatus, initSuggestionKeys, renderSuggestions, showThinking } from './views/suggestions.js';
 import { renderTranscript } from './views/transcript.js';
 
+const liveOrIdle = () => setStatus(isListening() ? 'live' : 'idle');
+
 async function main() {
+  initTheme();
   initSources(showError);
   initSession();
+  initCompact();
   initSuggestionKeys();
 
   await events.onTranscript((snap) => renderTranscript(snap, isListening()));
-  await events.onSuggestLoading(showThinking);
-  await events.onSuggestResult((r) => { showError(null); renderSuggestions(r); });
-  await events.onSuggestError((msg) => { clearStatus(); showError(msg); });
-  await events.onSessionError(showError);
+  await events.onSuggestLoading(() => { showThinking(); setStatus('thinking'); });
+  await events.onSuggestResult((r) => { showError(null); renderSuggestions(r); liveOrIdle(); });
+  await events.onSuggestError((msg) => { clearStatus(); showError(msg); liveOrIdle(); });
+  await events.onSessionError((msg) => { showError(msg); setStatus('error'); });
   await events.onSessionState((on) => { if (!on && isListening()) setListening(false); });
 
   await initSettings();
+  liveOrIdle();
 }
 
 main().catch(showError);

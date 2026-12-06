@@ -1,26 +1,47 @@
-// Suggestion cards. Click or Alt+1..5 copies a reply.
+// Suggestion cards. The copy button or Alt+1..5 copies a reply.
 import { api } from '../api.js';
 import { $, el } from '../dom.js';
 import { langLabel } from '../languages.js';
+import { showSuggestions } from './compact.js';
+
+const EMPTY = 'Gợi ý sẽ hiện ở đây sau khi người kia nói xong.';
+
+export async function copyReply(text, btn) {
+  await api.copyText(text);
+  if (!btn) return;
+  const label = btn.querySelector('span');
+  const prev = label.textContent;
+  label.textContent = 'Đã chép';
+  btn.closest('.card, .c-card')?.classList.add('copied');
+  setTimeout(() => { label.textContent = prev; btn.closest('.card, .c-card')?.classList.remove('copied'); }, 1100);
+}
+
+function copyButton(text) {
+  const b = el('button', 'btn sm');
+  b.type = 'button';
+  b.innerHTML = '<svg><use href="#i-copy"/></svg>';
+  b.append(el('span', '', 'Chép'));
+  b.addEventListener('click', () => copyReply(text, b));
+  return b;
+}
 
 export function renderSuggestions(result) {
-  $('suggestStatus').textContent = result.heard_language ? `· trả lời cho câu ${langLabel(result.heard_language)}` : '';
+  $('suggestStatus').textContent = result.heard_language ? `· cho câu ${langLabel(result.heard_language)}` : '';
   const box = $('suggestions');
   box.innerHTML = '';
   result.suggestions.forEach((s, i) => {
-    const card = el('div', 'card');
-    card.title = `Bấm để sao chép (Alt+${i + 1})`;
-    card.append(el('div', 'intent', s.intent));
-    card.append(el('div', 'reply', s.reply));
+    const card = el('article', 'card');
+    const head = el('header');
+    head.append(el('span', 'intent', s.intent || `Gợi ý ${i + 1}`), el('kbd', '', `Alt ${i + 1}`));
+    card.append(head, el('div', 'reply', s.reply));
     if (s.pronunciation) card.append(el('div', 'pron', s.pronunciation));
-    card.append(el('div', 'meaning', s.meaning));
-    card.addEventListener('click', async () => {
-      await api.copyText(s.reply);
-      card.classList.add('copied');
-      setTimeout(() => card.classList.remove('copied'), 900);
-    });
+    if (s.meaning) card.append(el('div', 'meaning', s.meaning));
+    const foot = el('footer');
+    foot.append(copyButton(s.reply));
+    card.append(foot);
     box.append(card);
   });
+  showSuggestions(result.suggestions);
 }
 
 export function showThinking() {
@@ -34,15 +55,16 @@ export function clearStatus() {
 
 export function resetSuggestions() {
   $('suggestions').innerHTML = '';
-  $('suggestions').append(el('p', 'empty', 'Gợi ý sẽ hiện ở đây sau khi người kia nói xong.'));
+  $('suggestions').append(el('p', 'empty', EMPTY));
   clearStatus();
+  showSuggestions([]);
 }
 
 export function initSuggestionKeys() {
   document.addEventListener('keydown', (e) => {
     if (e.altKey && /^[1-5]$/.test(e.key)) {
-      const card = document.querySelectorAll('#suggestions .card')[Number(e.key) - 1];
-      if (card) card.click();
+      const btn = document.querySelectorAll('#suggestions .card footer button')[Number(e.key) - 1];
+      if (btn) btn.click();
     }
   });
 }

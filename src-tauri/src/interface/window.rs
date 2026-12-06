@@ -21,3 +21,12 @@ pub fn toggle_main(app: &AppHandle) {
         }
     }
 }
+
+/// Resizes the main window, used by the compact overlay (logical pixels).
+pub fn resize(app: &AppHandle, width: f64, height: f64) -> Result<(), String> {
+    let w = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+    w.set_size(tauri::LogicalSize::new(width.max(300.0), height.max(220.0)))
+        .map_err(|e| e.to_string())
+}

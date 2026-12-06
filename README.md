@@ -66,6 +66,12 @@ Workflow `.github/workflows/build.yml` build bản cài cho macOS (Apple Silicon
 
 Nhớ tăng `version` trong `package.json`, `src-tauri/Cargo.toml` và `src-tauri/tauri.conf.json` trước khi gắn tag.
 
+## Giao diện
+
+- Màn hình chính chia đôi: bên trái là hội thoại (lời gốc và bản dịch), bên phải là gợi ý trả lời có nút Chép. Cửa sổ hẹp thì hai phần xếp dọc.
+- Nút **Thu gọn** biến app thành cửa sổ nổi nhỏ (cỡ S, M, L) chỉ hiện câu mới nhất của người kia và từng gợi ý một. Bấm nút mở rộng hoặc Esc để quay lại.
+- Nút mặt trời/mặt trăng đổi giao diện tối/sáng, app nhớ lựa chọn này.
+
 ## Phím tắt
 
 | Phím | Tác dụng |
@@ -91,12 +97,12 @@ Dự án có hai phần, theo cách tổ chức chuẩn của Tauri: `ui/` là g
 
 ```
 ui/                          Giao diện (HTML/CSS/JS thuần, không cần bundler)
-  index.html
-  styles/app.css
+  index.html                 Ba màn hình: làm việc, cửa sổ nổi gọn, cài đặt
+  styles/app.css, fonts.css  Bộ màu vàng (tối và sáng), font đóng gói sẵn trong assets/fonts
   js/main.js                 Điểm khởi động, nối sự kiện từ lõi vào các view
   js/api.js                  Cầu nối duy nhất tới lõi Rust (invoke và sự kiện)
-  js/dom.js, languages.js    Tiện ích chung
-  js/views/                  session, sources, transcript, suggestions, settings
+  js/dom.js, languages.js, theme.js   Tiện ích chung, đổi giao diện tối/sáng
+  js/views/                  session, sources, strip, status, transcript, suggestions, compact, settings
 
 src-tauri/                   Lõi Rust
   tauri.conf.json, Cargo.toml, capabilities/, icons/, Info.plist

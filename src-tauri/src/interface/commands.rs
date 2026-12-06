@@ -75,3 +75,8 @@ pub async fn try_provider(core: Core<'_>, settings: Settings) -> Result<SuggestR
 pub fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
     app.clipboard().write_text(text).map_err(|e| e.to_string())
 }
+
+#[tauri::command]
+pub fn set_window_size(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
+    super::window::resize(&app, width, height)
+}

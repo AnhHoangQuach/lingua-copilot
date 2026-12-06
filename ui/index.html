@@ -1,97 +1,184 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <title>Lingua Copilot</title>
+  <link rel="stylesheet" href="styles/fonts.css" />
   <link rel="stylesheet" href="styles/app.css" />
 </head>
-<body>
-  <!-- Inline icon set: one stroke style everywhere. -->
+<body data-view="main">
+  <!-- Inline icon set (24px grid, 1.8 stroke). -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/></symbol>
-    <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
     <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3c.4 4.2 1.8 5.6 6 6-4.2.4-5.6 1.8-6 6-.4-4.2-1.8-5.6-6-6 4.2-.4 5.6-1.8 6-6Z"/><path d="M19 15c.2 1.6.8 2.2 2.4 2.4-1.6.2-2.2.8-2.4 2.4-.2-1.6-.8-2.2-2.4-2.4 1.6-.2 2.2-.8 2.4-2.4Z"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
     <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1"/></symbol>
+    <symbol id="i-pip" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+    <symbol id="i-translate" viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M11 5c-1 4-3.5 7-7 9M6 9c1.5 2.5 3.5 4 6 5"/><path d="m13 21 4-9 4 9M14.5 18h5"/></symbol>
+    <symbol id="i-brain" viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3 3 3 0 0 0 3-3V7a3 3 0 0 0-3-3Z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3 3 3 0 0 1-3-3"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10M21 12h0"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
   </svg>
 
-  <header class="bar">
-    <div class="brand">
-      <img src="assets/logo.png" class="logo" alt="" />
-      <span class="wordmark">Lingua<em>Copilot</em></span>
-    </div>
-    <div class="bar-actions">
-      <span id="statusDot" class="status" title="Trạng thái nghe">
-        <span class="wave"><i></i><i></i><i></i><i></i></span><span class="status-text">Chờ</span>
+  <!-- Titlebar: shared by the main and settings views. -->
+  <header class="titlebar">
+    <div class="tb-left">
+      <button type="button" class="brand" id="brandHome" title="Về màn hình chính">
+        <img src="assets/logo.png" class="logo" alt="" />
+        <span class="wordmark">Lingua<em>Copilot</em></span>
+      </button>
+      <span class="crumb only-settings">/ Cài đặt</span>
+      <span id="statusDot" class="pill only-main" data-state="idle" title="Trạng thái">
+        <span class="dot"></span><span class="status-text">Chờ</span>
       </span>
-      <button id="btnSettings" class="icon-btn" title="Cài đặt"><svg><use href="#i-gear"/></svg></button>
+      <span id="sessionTimer" class="mono muted only-main" hidden>00:00</span>
+    </div>
+    <div class="tb-right">
+      <button id="btnStart" class="btn primary only-main" title="Bắt đầu hoặc dừng nghe">
+        <svg><use href="#i-mic"/></svg><span class="cta-label">Bắt đầu nghe</span>
+      </button>
+      <button id="btnCompact" class="btn only-main" title="Thu nhỏ thành cửa sổ nổi gọn"><svg><use href="#i-pip"/></svg><span class="hide-narrow">Thu gọn</span></button>
+      <button type="button" id="btnBack" class="btn only-settings"><svg><use href="#i-back"/></svg>Quay lại</button>
+      <button type="button" class="icon-btn theme-toggle" title="Đổi giao diện sáng/tối"><svg class="when-dark"><use href="#i-sun"/></svg><svg class="when-light"><use href="#i-moon"/></svg></button>
+      <button id="btnSettings" class="icon-btn only-main" title="Cài đặt"><svg><use href="#i-gear"/></svg></button>
     </div>
   </header>
 
-  <main id="viewMain">
-    <section id="setupPanel" class="panel setup">
-      <div class="source-row">
-        <span class="source-icon"><svg><use href="#i-speaker"/></svg></span>
-        <label class="field grow">
-          <span>Nghe người bên kia từ</span>
-          <div class="row-inline"><select id="themSource"></select><button id="btnRefresh" class="icon-btn" title="Làm mới danh sách"><svg><use href="#i-refresh"/></svg></button></div>
+  <!-- ===== Main workspace ===== -->
+  <main id="viewMain" class="workspace">
+    <section id="setupPanel" class="strip">
+      <div class="strip-left">
+        <label class="chip-select" title="Nghe người bên kia từ">
+          <svg><use href="#i-speaker"/></svg>
+          <select id="themSource" aria-label="Nghe người bên kia từ"></select>
         </label>
+        <button id="btnRefresh" class="icon-btn sm" title="Làm mới danh sách nguồn âm thanh"><svg><use href="#i-refresh"/></svg></button>
+        <label class="mini-switch" title="Nghe cả micro của tôi để gợi ý bám sát những gì tôi đã nói">
+          <input type="checkbox" id="useMic" /><span class="track"></span><svg><use href="#i-mic"/></svg><span>Micro của tôi</span>
+        </label>
+        <label class="chip-select" id="micField" hidden title="Micro">
+          <select id="micSource" aria-label="Micro"></select>
+        </label>
+        <span class="divider"></span>
+        <button type="button" id="langSummary" class="lang-pair" title="Đổi ngôn ngữ trong Cài đặt">
+          <span id="langFrom">Tự nhận</span><svg><use href="#i-right"/></svg><span id="langTo">VI</span>
+        </button>
       </div>
-      <small id="themHint" class="hint"></small>
-
-      <label class="switch">
-        <input type="checkbox" id="useMic" /><span class="track"></span>
-        <span>Nghe cả micro của tôi<br /><small class="hint">Giúp gợi ý bám sát những gì tôi đã nói</small></span>
-      </label>
-      <div class="source-row" id="micField" hidden>
-        <span class="source-icon"><svg><use href="#i-mic"/></svg></span>
-        <label class="field grow"><span>Micro</span><select id="micSource"></select></label>
+      <div class="strip-right">
+        <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <span id="providerReadout" class="mono muted"></span>
       </div>
     </section>
-
-    <div class="actions">
-      <button id="btnStart" class="cta"><span class="cta-dot"></span><span class="cta-label">Bắt đầu nghe</span></button>
-      <button id="btnSuggest" class="soft" disabled title="Ctrl/Cmd + Shift + Enter"><svg><use href="#i-spark"/></svg>Gợi ý ngay</button>
-      <button id="btnClear" class="icon-btn" title="Xoá hội thoại"><svg><use href="#i-trash"/></svg></button>
-    </div>
 
     <div id="errorBox" class="error" hidden></div>
 
-    <section class="panel">
-      <h2 class="section-title">Hội thoại</h2>
-      <div id="transcript" class="transcript"><p class="empty">Bấm "Bắt đầu nghe" khi cuộc gọi bắt đầu.</p></div>
-      <div id="liveThem" class="live" hidden></div>
-    </section>
+    <div class="split">
+      <section class="pane">
+        <div class="pane-head">
+          <h1>Hội thoại trực tiếp</h1>
+          <button id="btnClear" class="icon-btn sm" title="Xoá hội thoại"><svg><use href="#i-trash"/></svg></button>
+        </div>
+        <div id="transcript" class="transcript"><p class="empty">Bấm "Bắt đầu nghe" khi cuộc gọi bắt đầu.</p></div>
+        <div id="liveThem" class="turn them live" hidden></div>
+      </section>
 
-    <section class="panel">
-      <h2 class="section-title">Gợi ý trả lời <span id="suggestStatus" class="title-note"></span></h2>
-      <div id="suggestions" class="suggestions"><p class="empty">Gợi ý sẽ hiện ở đây sau khi người kia nói xong.</p></div>
-    </section>
+      <aside class="pane suggest-pane">
+        <div class="pane-head">
+          <h2><span class="grad-dot"></span>Gợi ý trả lời <span id="suggestStatus" class="title-note"></span></h2>
+          <button id="btnSuggest" class="btn sm" disabled title="Ctrl/Cmd + Shift + Enter"><svg><use href="#i-refresh"/></svg>Gợi ý lại</button>
+        </div>
+        <div id="suggestions" class="suggestions"><p class="empty">Gợi ý sẽ hiện ở đây sau khi người kia nói xong.</p></div>
+      </aside>
+    </div>
 
     <footer class="keys">
-      <span><kbd>⌥</kbd><kbd>1–5</kbd> chép gợi ý</span>
+      <span><kbd>Alt</kbd><kbd>1–5</kbd> chép gợi ý</span>
+      <span><kbd>⌘/Ctrl</kbd><kbd>⇧</kbd><kbd>Enter</kbd> gợi ý ngay</span>
       <span><kbd>⌘/Ctrl</kbd><kbd>⇧</kbd><kbd>Space</kbd> ẩn/hiện</span>
     </footer>
   </main>
 
-  <main id="viewSettings" hidden>
+  <!-- ===== Compact floating overlay ===== -->
+  <main id="viewCompact" class="compact" hidden>
+    <header class="c-head">
+      <img src="assets/logo.png" class="logo sm" alt="" />
+      <span id="cStatus" class="pill" data-state="idle"><span class="dot"></span><span class="status-text">Chờ</span><span class="bars sm" aria-hidden="true"><i></i><i></i><i></i><i></i></span></span>
+      <span class="grow"></span>
+      <div class="seg" role="radiogroup" aria-label="Cỡ cửa sổ">
+        <button type="button" data-size="s">S</button><button type="button" data-size="m">M</button><button type="button" data-size="l">L</button>
+      </div>
+      <button type="button" class="icon-btn sm theme-toggle" title="Đổi giao diện sáng/tối"><svg class="when-dark"><use href="#i-sun"/></svg><svg class="when-light"><use href="#i-moon"/></svg></button>
+      <button type="button" id="btnExpand" class="icon-btn sm" title="Mở lại cửa sổ đầy đủ"><svg><use href="#i-expand"/></svg></button>
+    </header>
+    <div class="c-body">
+      <div id="cThem" class="c-them"><p class="empty">Câu mới nhất của người kia sẽ hiện ở đây.</p></div>
+      <article id="cCard" class="c-card">
+        <header>
+          <span class="c-label"><span class="grad-dot"></span><span id="cIntent">Gợi ý trả lời</span></span>
+          <span class="c-nav">
+            <button type="button" id="cPrev" class="icon-btn xs" title="Gợi ý trước"><svg><use href="#i-left"/></svg></button>
+            <span id="cCount" class="mono muted">0/0</span>
+            <button type="button" id="cNext" class="icon-btn xs" title="Gợi ý sau"><svg><use href="#i-right"/></svg></button>
+          </span>
+        </header>
+        <p id="cReply" class="c-reply muted">Chưa có gợi ý.</p>
+        <p id="cMeaning" class="c-meaning"></p>
+        <footer>
+          <button type="button" id="cCopy" class="btn primary sm" disabled><svg><use href="#i-copy"/></svg><span>Chép</span></button>
+          <button type="button" id="cRegen" class="btn sm" disabled><svg><use href="#i-refresh"/></svg>Gợi ý lại</button>
+          <span class="grow"></span>
+          <button type="button" id="cStart" class="btn sm"><svg><use href="#i-mic"/></svg><span class="cta-label">Nghe</span></button>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <!-- ===== Settings ===== -->
+  <main id="viewSettings" class="settings-shell" hidden>
+    <nav class="side-nav" aria-label="Mục cài đặt">
+      <a href="#s-lang" class="active"><svg><use href="#i-translate"/></svg>Ngôn ngữ</a>
+      <a href="#s-ai"><svg><use href="#i-brain"/></svg>AI và giọng điệu</a>
+      <a href="#s-speech"><svg><use href="#i-wave"/></svg>Nhận dạng giọng nói</a>
+      <a href="#s-keys"><svg><use href="#i-keyboard"/></svg>Phím tắt và giao diện</a>
+      <a href="#s-privacy"><svg><use href="#i-shield"/></svg>Cửa sổ và riêng tư</a>
+    </nav>
+
     <form id="settingsForm" class="settings">
-      <div class="settings-head">
-        <button type="button" id="btnBack" class="icon-btn" title="Quay lại"><svg><use href="#i-back"/></svg></button>
-        <h1>Cài đặt</h1>
+      <div class="settings-title">
+        <div>
+          <h1>Tuỳ chỉnh</h1>
+          <p class="muted">Ngôn ngữ, AI gợi ý câu trả lời, nhận dạng giọng nói và cửa sổ.</p>
+        </div>
+        <span id="appVersion" class="mono muted"></span>
       </div>
 
-      <section class="panel">
-        <h2 class="section-title">Nhận dạng giọng nói</h2>
-        <label class="field"><span>Soniox API key</span>
-          <input type="password" name="sonioxKey" autocomplete="off" placeholder="Dán key từ Soniox Console" /></label>
-        <small class="hint">Soniox nghe, chép lời và dịch trực tiếp những gì người kia nói.</small>
+      <section id="s-lang" class="card-section">
+        <h2>Ngôn ngữ</h2>
+        <div class="grid2">
+          <label class="field"><span>Ngôn ngữ của tôi <small class="hint">· bản dịch hiện bằng tiếng này</small></span>
+            <select name="myLanguage" class="lang"></select></label>
+          <label class="field"><span>Trả lời bằng</span>
+            <select name="replyLanguage" class="lang lang-auto"></select></label>
+        </div>
+        <label class="field"><span>Người kia thường nói <small class="hint">· mã ngôn ngữ, cách nhau dấu phẩy, để trống để tự nhận</small></span>
+          <input name="theirLanguages" placeholder="ja, en" /></label>
       </section>
 
-      <section class="panel">
-        <h2 class="section-title">AI gợi ý câu trả lời</h2>
+      <section id="s-ai" class="card-section">
+        <h2>AI và giọng điệu</h2>
         <div class="tiles" role="radiogroup">
           <label class="tile"><input type="radio" name="provider" value="anthropic" />
             <b>Claude API</b><small>Nhanh, chất lượng cao. Cần API key.</small></label>
@@ -104,33 +191,37 @@
         </div>
 
         <div class="provider-box" data-provider="anthropic">
-          <label class="field"><span>Anthropic API key</span>
-            <input type="password" name="anthropicKey" placeholder="sk-ant-..." autocomplete="off" /></label>
-          <label class="field"><span>Model</span>
-            <select name="model">
-              <option value="claude-opus-5-5">Claude Opus 5.5 · chất lượng cao nhất</option>
-              <option value="claude-sonnet-5-5">Claude Sonnet 5.5 · nhanh hơn</option>
-              <option value="claude-haiku-5-5">Claude Haiku 5.5 · nhanh nhất, rẻ nhất</option>
-            </select></label>
+          <div class="grid2">
+            <label class="field"><span>Anthropic API key</span>
+              <div class="secret"><input type="password" name="anthropicKey" placeholder="sk-ant-..." autocomplete="off" /><button type="button" class="reveal">Hiện</button></div></label>
+            <label class="field"><span>Model</span>
+              <select name="model">
+                <option value="claude-opus-5-5">Claude Opus 5.5 · chất lượng cao nhất</option>
+                <option value="claude-sonnet-5-5">Claude Sonnet 5.5 · nhanh hơn</option>
+                <option value="claude-haiku-5-5">Claude Haiku 5.5 · nhanh nhất, rẻ nhất</option>
+              </select></label>
+          </div>
         </div>
 
         <div class="provider-box" data-provider="openai_compatible" hidden>
-          <label class="field"><span>Địa chỉ API</span>
-            <input name="localBaseUrl" list="baseUrlPresets" placeholder="http://localhost:11434/v1" /></label>
+          <div class="grid2">
+            <label class="field"><span>Địa chỉ API</span>
+              <input name="localBaseUrl" list="baseUrlPresets" placeholder="http://localhost:11434/v1" /></label>
+            <label class="field"><span>Model</span>
+              <div class="row-inline">
+                <input name="localModel" list="localModels" placeholder="VD: qwen3:8b, gemma3:12b" />
+                <button type="button" id="btnModels" class="icon-btn" title="Tải danh sách model từ máy chủ"><svg><use href="#i-refresh"/></svg></button>
+              </div></label>
+          </div>
           <datalist id="baseUrlPresets">
             <option value="http://localhost:11434/v1">Ollama</option>
             <option value="http://localhost:1234/v1">LM Studio</option>
             <option value="http://localhost:8080/v1">llama.cpp server</option>
             <option value="https://api.openai.com/v1">OpenAI</option>
           </datalist>
-          <label class="field"><span>Model</span>
-            <div class="row-inline">
-              <input name="localModel" list="localModels" placeholder="VD: qwen3:8b, gemma3:12b" />
-              <button type="button" id="btnModels" class="icon-btn" title="Tải danh sách model từ máy chủ"><svg><use href="#i-refresh"/></svg></button>
-            </div></label>
           <datalist id="localModels"></datalist>
           <label class="field"><span>API key <small class="hint">· để trống với Ollama, LM Studio</small></span>
-            <input type="password" name="localApiKey" autocomplete="off" /></label>
+            <div class="secret"><input type="password" name="localApiKey" autocomplete="off" /><button type="button" class="reveal">Hiện</button></div></label>
           <small class="hint">Model 7–14B chạy tốt trên máy 16 GB RAM. Model càng nhỏ gợi ý càng nhanh nhưng kém tự nhiên hơn.</small>
         </div>
 
@@ -141,41 +232,70 @@
         </div>
 
         <div class="try-row">
-          <button type="button" id="btnTry" class="soft"><svg><use href="#i-spark"/></svg>Thử AI này</button>
+          <button type="button" id="btnTry" class="btn"><svg><use href="#i-spark"/></svg>Thử AI này</button>
           <span id="tryStatus" class="hint"></span>
         </div>
-      </section>
 
-      <section class="panel">
-        <h2 class="section-title">Ngôn ngữ và văn phong</h2>
-        <div class="row">
-          <label class="field"><span>Ngôn ngữ của tôi</span>
-            <select name="myLanguage" class="lang"></select></label>
-          <label class="field"><span>Trả lời bằng</span>
-            <select name="replyLanguage" class="lang lang-auto"></select></label>
-        </div>
-        <label class="field"><span>Người kia thường nói <small class="hint">· mã ngôn ngữ, cách nhau dấu phẩy</small></span>
-          <input name="theirLanguages" placeholder="ja, en" /></label>
+        <hr />
         <label class="field"><span>Bối cảnh cuộc gọi</span>
           <textarea name="persona" rows="3" placeholder="VD: Tôi là kỹ sư phần mềm, đang phỏng vấn với công ty Nhật cho vị trí backend."></textarea></label>
-        <div class="row">
+        <div class="grid2">
           <label class="field"><span>Giọng điệu</span>
-            <input name="tone" placeholder="tự nhiên, lịch sự" /></label>
-          <label class="field small"><span>Số gợi ý</span>
+            <input name="tone" list="tonePresets" placeholder="tự nhiên, lịch sự" /></label>
+          <label class="field"><span>Số gợi ý mỗi lần</span>
             <input name="numSuggestions" type="number" min="1" max="5" /></label>
+        </div>
+        <datalist id="tonePresets">
+          <option value="tự nhiên, lịch sự"></option>
+          <option value="ngắn gọn, đi thẳng vào ý"></option>
+          <option value="khéo léo, ngoại giao"></option>
+          <option value="chuyên môn, kỹ thuật"></option>
+          <option value="thân thiện, thoải mái"></option>
+        </datalist>
+        <label class="switch-row"><span><b>Tự gợi ý mỗi khi người kia nói xong</b><small class="hint">Tắt nếu chỉ muốn gợi ý khi bấm "Gợi ý lại" hoặc phím tắt.</small></span>
+          <input type="checkbox" name="autoSuggest" /><span class="track"></span></label>
+      </section>
+
+      <section id="s-speech" class="card-section">
+        <h2>Nhận dạng giọng nói</h2>
+        <label class="field"><span>Soniox API key</span>
+          <div class="secret"><input type="password" name="sonioxKey" autocomplete="off" placeholder="Dán key từ Soniox Console" /><button type="button" class="reveal">Hiện</button></div></label>
+        <small class="hint">Soniox nghe, chép lời và dịch trực tiếp những gì người kia nói.</small>
+        <div class="note"><svg><use href="#i-speaker"/></svg><span id="themHint">Chọn nguồn âm thanh ở thanh phía trên màn hình chính.</span></div>
+      </section>
+
+      <section id="s-keys" class="card-section">
+        <h2>Phím tắt và giao diện</h2>
+        <div class="kv">
+          <span>Giao diện</span>
+          <div class="seg" id="themeSeg">
+            <button type="button" data-theme-set="dark"><svg><use href="#i-moon"/></svg>Tối</button><button type="button" data-theme-set="light"><svg><use href="#i-sun"/></svg>Sáng</button>
+          </div>
+        </div>
+        <div class="shortcut-grid">
+          <div><span>Ẩn/hiện cửa sổ</span><kbd>⌘/Ctrl ⇧ Space</kbd></div>
+          <div><span>Gợi ý ngay</span><kbd>⌘/Ctrl ⇧ Enter</kbd></div>
+          <div><span>Chép gợi ý 1–5</span><kbd>Alt 1–5</kbd></div>
+          <div><span>Thoát cửa sổ gọn</span><kbd>Esc</kbd></div>
         </div>
       </section>
 
-      <section class="panel">
-        <h2 class="section-title">Cửa sổ</h2>
-        <label class="switch"><input type="checkbox" name="autoSuggest" /><span class="track"></span><span>Tự gợi ý mỗi khi người kia nói xong</span></label>
-        <label class="switch"><input type="checkbox" name="alwaysOnTop" /><span class="track"></span><span>Luôn nổi trên các cửa sổ khác</span></label>
-        <label class="switch"><input type="checkbox" name="hideFromScreenShare" /><span class="track"></span><span>Ẩn khi chia sẻ màn hình <small class="hint">· Windows, macOS</small></span></label>
+      <section id="s-privacy" class="card-section">
+        <h2>Cửa sổ và riêng tư</h2>
+        <label class="switch-row"><span><b>Luôn nổi trên các cửa sổ khác</b><small class="hint">Giữ Lingua Copilot trên cửa sổ Zoom, Meet, Teams.</small></span>
+          <input type="checkbox" name="alwaysOnTop" /><span class="track"></span></label>
+        <label class="switch-row"><span><b>Ẩn khi chia sẻ màn hình</b><small class="hint">Người kia không thấy cửa sổ này khi bạn chia sẻ hoặc ghi màn hình. Windows, macOS.</small></span>
+          <input type="checkbox" name="hideFromScreenShare" /><span class="track"></span></label>
+        <div class="kv">
+          <span><b>Hội thoại chỉ nằm trong bộ nhớ</b><small class="hint">Không lưu xuống ổ đĩa. Key được giữ trong kho khoá của hệ điều hành.</small></span>
+          <button type="button" id="btnClearAll" class="btn danger"><svg><use href="#i-trash"/></svg>Xoá hội thoại</button>
+        </div>
       </section>
 
       <div class="save-bar">
-        <small class="hint">Key được lưu trong kho khoá của hệ điều hành, chỉ trên máy này.</small>
-        <button type="submit" class="cta"><span class="cta-label">Lưu</span></button>
+        <span id="saveStatus" class="hint"></span>
+        <button type="button" id="btnCancel" class="btn">Huỷ</button>
+        <button type="submit" class="btn primary">Lưu thay đổi</button>
       </div>
     </form>
   </main>

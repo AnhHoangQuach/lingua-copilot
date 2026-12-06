@@ -1,7 +1,9 @@
 // Settings screen: API keys, languages, behaviour.
 import { api } from '../api.js';
-import { $, errText, showError } from '../dom.js';
+import { $, errText } from '../dom.js';
 import { LANGS } from '../languages.js';
+import { clearAll } from './session.js';
+import { renderSummary } from './strip.js';
 
 function fillLangSelects() {
   document.querySelectorAll('select.lang').forEach((sel) => {
@@ -76,35 +78,87 @@ async function tryProvider() {
   }
 }
 
-export async function openSettings() {
+function setView(view) {
+  document.body.dataset.view = view;
+  $('viewMain').hidden = view !== 'main';
+  $('viewSettings').hidden = view !== 'settings';
+}
+
+export async function openSettings(section) {
   writeForm($('settingsForm'), await api.getSettings());
   showProviderFields();
-  $('viewMain').hidden = true;
-  $('viewSettings').hidden = false;
+  $('saveStatus').textContent = '';
+  setView('settings');
+  if (typeof section === 'string') $(section)?.scrollIntoView();
+  else $('settingsForm').scrollTop = 0;
 }
 
 function closeSettings() {
-  $('viewSettings').hidden = true;
-  $('viewMain').hidden = false;
+  setView('main');
+}
+
+// Highlight the side-nav entry of the section in view.
+function initNav() {
+  const form = $('settingsForm');
+  const links = [...document.querySelectorAll('.side-nav a')];
+  let pinnedUntil = 0; // after a click, keep the clicked entry lit while scrolling
+  links.forEach((a) => a.addEventListener('click', (e) => {
+    e.preventDefault();
+    pinnedUntil = Date.now() + 900;
+    links.forEach((l) => l.classList.toggle('active', l === a));
+    $(a.getAttribute('href').slice(1)).scrollIntoView({ behavior: 'smooth' });
+  }));
+  form.addEventListener('scroll', () => {
+    if (Date.now() < pinnedUntil) return;
+    let current = links[0];
+    for (const a of links) {
+      const sec = $(a.getAttribute('href').slice(1));
+      if (sec.offsetTop - form.offsetTop - 40 <= form.scrollTop) current = a;
+    }
+    if (form.scrollTop + form.clientHeight >= form.scrollHeight - 4) current = links[links.length - 1];
+    links.forEach((a) => a.classList.toggle('active', a === current));
+  });
+}
+
+function initReveal() {
+  document.querySelectorAll('.reveal').forEach((b) => b.addEventListener('click', (e) => {
+    e.preventDefault();
+    const input = b.previousElementSibling;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    b.textContent = show ? 'Ẩn' : 'Hiện';
+  }));
 }
 
 export async function initSettings() {
   fillLangSelects();
-  $('btnSettings').addEventListener('click', openSettings);
+  initNav();
+  initReveal();
+  $('btnSettings').addEventListener('click', () => openSettings());
+  $('langSummary').addEventListener('click', () => openSettings('s-lang'));
+  $('brandHome').addEventListener('click', closeSettings);
   $('btnBack').addEventListener('click', closeSettings);
+  $('btnCancel').addEventListener('click', closeSettings);
+  $('btnClearAll').addEventListener('click', () => {
+    clearAll();
+    $('saveStatus').textContent = 'Đã xoá hội thoại.';
+  });
   document.querySelectorAll('input[name=provider]').forEach((r) => r.addEventListener('change', showProviderFields));
   $('btnModels').addEventListener('click', loadModels);
   $('btnTry').addEventListener('click', tryProvider);
   $('settingsForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      await api.saveSettings(readForm($('settingsForm')));
+      const saved = await api.saveSettings(readForm($('settingsForm')));
+      renderSummary(saved);
       closeSettings();
     } catch (err) {
-      showError(err);
+      $('saveStatus').textContent = errText(err);
     }
   });
+  api.appVersion().then((v) => { $('appVersion').textContent = `v${v} · macOS / Windows / Linux`; }).catch(() => {});
   const s = await api.getSettings();
+  renderSummary(s);
   const needsKey = s.provider === 'anthropic' && !s.anthropicKey;
-  if (!s.sonioxKey || needsKey) await openSettings();
+  if (!s.sonioxKey || needsKey) await openSettings(s.sonioxKey ? 's-ai' : 's-speech');
 }
