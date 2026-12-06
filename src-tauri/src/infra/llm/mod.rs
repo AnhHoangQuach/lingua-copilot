@@ -100,7 +100,11 @@ mod tests {
                     if let Some(i) = text.find("\r\n\r\n") {
                         let len = text[..i]
                             .lines()
-                            .find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap()))
+                            .find_map(|l| {
+                                l.to_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .map(|v| v.trim().parse::<usize>().unwrap())
+                            })
                             .unwrap_or(0);
                         if buf.len() >= i + 4 + len {
                             break (text[..i].to_string(), text[i + 4..].to_string());
@@ -108,9 +112,16 @@ mod tests {
                     }
                 };
                 let (status, reply) = if head.starts_with("GET /v1/models") {
-                    (200, r#"{"data":[{"id":"qwen3:8b"},{"id":"gemma3:4b"}]}"#.to_string())
+                    (
+                        200,
+                        r#"{"data":[{"id":"qwen3:8b"},{"id":"gemma3:4b"}]}"#.to_string(),
+                    )
                 } else if body.contains("json_schema") {
-                    (400, r#"{"error":{"message":"response_format json_schema not supported"}}"#.to_string())
+                    (
+                        400,
+                        r#"{"error":{"message":"response_format json_schema not supported"}}"#
+                            .to_string(),
+                    )
                 } else {
                     let content = format!("```json\n{ANSWER}\n```");
                     (200, serde_json::json!({"choices":[{"message":{"role":"assistant","content":content}}]}).to_string())
@@ -185,7 +196,10 @@ mod tests {
 
         let router = LlmRouter::new(bin.join("work"));
         for provider in [Provider::ClaudeCode, Provider::Codex] {
-            let s = Settings { provider, ..Settings::default() };
+            let s = Settings {
+                provider,
+                ..Settings::default()
+            };
             let r = router.suggest(&turns(), &s).await;
             assert_eq!(r.unwrap().heard_translation, "Chào bạn", "{provider:?}");
         }

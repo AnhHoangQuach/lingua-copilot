@@ -41,6 +41,8 @@ pub struct StreamOptions {
     pub language_hints: Vec<String>,
     /// Live one-way translation target, if any.
     pub translate_to: Option<String>,
+    /// Tell different voices apart (for the other people in a group call).
+    pub diarize: bool,
 }
 
 pub trait SpeechToText: Send + Sync {

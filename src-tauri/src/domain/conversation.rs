@@ -1,8 +1,10 @@
 //! Rolling transcript. Speech-to-text sends interim and final pieces; finals are
-//! merged into a pending utterance per speaker and committed when they pause.
+//! merged into a pending utterance per speaker and committed when they pause,
+//! or when diarization says a different voice took over.
 
 use super::transcript::TokenBatch;
 use serde::Serialize;
+use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -19,6 +21,12 @@ pub struct Turn {
     pub language: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub translation: Option<String>,
+    /// Which of the other people spoke ("1", "2", ...), from diarization.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub voice: Option<String>,
+    /// The name the user gave that voice, filled in when read out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 #[derive(Default, Clone, Debug)]
@@ -28,6 +36,7 @@ struct Pending {
     translation: String,
     interim_translation: String,
     language: Option<String>,
+    voice: Option<String>,
 }
 
 impl Pending {
@@ -51,6 +60,8 @@ pub struct Snapshot {
 pub struct PendingView {
     pub them: String,
     pub them_translation: String,
+    pub them_voice: Option<String>,
+    pub them_name: Option<String>,
     pub me: String,
 }
 
@@ -60,6 +71,8 @@ pub struct Conversation {
     me: Pending,
     next_id: u64,
     max_turns: usize,
+    /// Names the user gave to voices in this session.
+    names: HashMap<String, String>,
 }
 
 impl Default for Conversation {
@@ -70,6 +83,7 @@ impl Default for Conversation {
             me: Pending::default(),
             next_id: 1,
             max_turns: 40,
+            names: HashMap::new(),
         }
     }
 }
@@ -82,21 +96,38 @@ impl Conversation {
         }
     }
 
-    /// Apply one speech-to-text update. Returns the committed turn when the speaker paused.
-    pub fn handle(&mut self, s: Speaker, b: &TokenBatch) -> Option<Turn> {
+    /// Apply one speech-to-text update. Returns the turns it completed: the
+    /// previous voice's turn when someone else starts talking, and the current
+    /// one when the speaker paused.
+    pub fn handle(&mut self, s: Speaker, b: &TokenBatch) -> Vec<Turn> {
+        let mut done = Vec::new();
+        let switched = {
+            let p = self.pending_mut(s);
+            matches!((&p.voice, &b.voice), (Some(a), Some(v)) if a != v)
+                && !(p.text.trim().is_empty() && p.translation.trim().is_empty())
+        };
+        if switched {
+            // Interim text belonged to the new voice; keep only what was final.
+            let p = self.pending_mut(s);
+            p.interim.clear();
+            p.interim_translation.clear();
+            done.extend(self.commit(s));
+        }
         let p = self.pending_mut(s);
         if b.language.is_some() {
             p.language = b.language.clone();
+        }
+        if b.voice.is_some() && (p.voice.is_none() || switched || p.text.trim().is_empty()) {
+            p.voice = b.voice.clone();
         }
         p.text.push_str(&b.final_text);
         p.translation.push_str(&b.final_translation);
         p.interim = b.interim_text.clone();
         p.interim_translation = b.interim_translation.clone();
         if b.endpoint {
-            self.commit(s)
-        } else {
-            None
+            done.extend(self.commit(s));
         }
+        done
     }
 
     pub fn commit(&mut self, s: Speaker) -> Option<Turn> {
@@ -104,6 +135,7 @@ impl Conversation {
         let text = p.joined();
         let translation = p.joined_translation();
         let language = p.language.clone();
+        let voice = p.voice.take();
         let keep_language = p.language.take();
         *p = Pending {
             language: keep_language,
@@ -123,6 +155,8 @@ impl Conversation {
             text,
             language,
             translation,
+            voice,
+            name: None,
         };
         self.next_id += 1;
         self.turns.push(turn.clone());
@@ -130,7 +164,26 @@ impl Conversation {
             let drop = self.turns.len() - self.max_turns;
             self.turns.drain(..drop);
         }
-        Some(turn)
+        Some(self.named(turn))
+    }
+
+    fn name_of(&self, voice: &Option<String>) -> Option<String> {
+        voice.as_ref().and_then(|v| self.names.get(v).cloned())
+    }
+
+    fn named(&self, mut t: Turn) -> Turn {
+        t.name = self.name_of(&t.voice);
+        t
+    }
+
+    /// Give a voice a name ("Tanaka"); an empty name removes it.
+    pub fn rename(&mut self, voice: &str, name: &str) {
+        let name = name.trim();
+        if name.is_empty() {
+            self.names.remove(voice);
+        } else {
+            self.names.insert(voice.to_string(), name.to_string());
+        }
     }
 
     /// Fill in Claude's translation, unless the live translation already gave one.
@@ -155,12 +208,17 @@ impl Conversation {
             text: text.into(),
             language: Some(language.into()),
             translation: None,
+            voice: None,
+            name: None,
         }
     }
 
     pub fn recent(&self, n: usize) -> Vec<Turn> {
         let start = self.turns.len().saturating_sub(n);
-        self.turns[start..].to_vec()
+        self.turns[start..]
+            .iter()
+            .map(|t| self.named(t.clone()))
+            .collect()
     }
 
     pub fn clear(&mut self) {
@@ -169,10 +227,12 @@ impl Conversation {
 
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
-            turns: self.turns.clone(),
+            turns: self.recent(self.turns.len()),
             pending: PendingView {
                 them: self.them.joined(),
                 them_translation: self.them.joined_translation(),
+                them_voice: self.them.voice.clone(),
+                them_name: self.name_of(&self.them.voice),
                 me: self.me.joined(),
             },
         }
@@ -196,6 +256,7 @@ mod tests {
             interim_text: interim.into(),
             interim_translation: String::new(),
             language: lang.map(String::from),
+            voice: None,
             endpoint,
         }
     }
@@ -208,7 +269,7 @@ mod tests {
                 Speaker::Them,
                 &batch("", "", "Hello how", Some("en"), false)
             )
-            .is_none());
+            .is_empty());
         assert_eq!(c.snapshot().pending.them, "Hello how");
         c.handle(
             Speaker::Them,
@@ -225,6 +286,7 @@ mod tests {
                 Speaker::Them,
                 &batch(" Can we start?", " Mình bắt đầu nhé?", "", None, true),
             )
+            .pop()
             .unwrap();
         assert_eq!(t.text, "Hello, how are you? Can we start?");
         assert_eq!(
@@ -248,5 +310,37 @@ mod tests {
         c.handle(Speaker::Them, &batch("Hi", "", "", Some("en"), true));
         c.attach_translation("Chào".into());
         assert_eq!(c.recent(5)[0].translation.as_deref(), Some("Chào"));
+    }
+
+    fn voiced(final_text: &str, voice: &str, endpoint: bool) -> TokenBatch {
+        TokenBatch {
+            final_text: final_text.into(),
+            voice: Some(voice.into()),
+            endpoint,
+            ..TokenBatch::default()
+        }
+    }
+
+    #[test]
+    fn a_new_voice_commits_the_previous_one_and_names_stick() {
+        let mut c = Conversation::default();
+        assert!(c
+            .handle(Speaker::Them, &voiced("Good morning all.", "1", false))
+            .is_empty());
+        let done = c.handle(Speaker::Them, &voiced(" Mai, can you share?", "2", true));
+        assert_eq!(done.len(), 2);
+        assert_eq!(done[0].text, "Good morning all.");
+        assert_eq!(done[0].voice.as_deref(), Some("1"));
+        assert_eq!(done[1].text, "Mai, can you share?");
+        assert_eq!(done[1].voice.as_deref(), Some("2"));
+
+        c.rename("2", " Tanaka ");
+        let snap = c.snapshot();
+        assert_eq!(snap.turns[1].name.as_deref(), Some("Tanaka"));
+        assert_eq!(snap.turns[0].name, None);
+        c.handle(Speaker::Them, &voiced("Yes", "2", false));
+        assert_eq!(c.snapshot().pending.them_name.as_deref(), Some("Tanaka"));
+        c.rename("2", "");
+        assert_eq!(c.recent(5)[1].name, None);
     }
 }

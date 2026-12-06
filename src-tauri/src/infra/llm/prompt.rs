@@ -6,11 +6,18 @@ use crate::domain::settings::Settings;
 use crate::domain::suggestion::SuggestResult;
 use serde_json::{json, Value};
 
-pub const SYSTEM_PROMPT: &str = "You are a live conversation copilot. The user is on a video call with someone who may speak a different language. You receive a rolling transcript produced by speech recognition: lines marked THEM are the other person, lines marked ME are the user.
+pub const SYSTEM_PROMPT: &str = "You are a live conversation copilot. The user is on a video call with someone who may speak a different language. You receive a rolling transcript produced by speech recognition: lines marked THEM are the other people on the call, lines marked ME are the user. In a group call several people speak; THEM lines then carry a label such as (speaker 2) or the name the user gave that person.
 
 Your job, every time THEM finishes speaking:
 1. Translate THEM's latest turn faithfully into the user's language.
-2. Propose short, natural replies the user can say right away.
+2. Decide whether that latest turn is meant for the user (addressed_to_me), and say why in a few words in the user's language (addressed_reason, e.g. \"Tanaka hỏi bạn về tiến độ\" or \"Speaker 2 đang hỏi Mai\").
+3. Propose short, natural replies the user can say right away.
+
+Deciding addressed_to_me:
+- True when the turn asks the user something, calls the user by name (names may be mis-heard by speech recognition, so accept close spellings), asks \"you\" right after the user spoke, asks the whole group for input, or continues a back-and-forth with the user.
+- True when only one other person is on the call (one THEM voice) and they ask or say something that expects an answer.
+- False when the turn is addressed to someone else by name, continues a conversation between other people, or is a statement or presentation that expects no reply from the user.
+- If you are told to only suggest when addressed and addressed_to_me is false, return an empty suggestions array. Otherwise always give suggestions.
 
 Rules for replies:
 - Write each reply in the reply language you are given. If the reply language is \"same as THEM\", use the language THEM last spoke.
@@ -26,6 +33,8 @@ pub fn output_schema() -> Value {
         "properties": {
             "heard_language": {"type": "string", "description": "BCP-47 code of the language the other person last spoke"},
             "heard_translation": {"type": "string", "description": "Translation of the other person's latest turn into the user's language"},
+            "addressed_to_me": {"type": "boolean", "description": "Whether the latest THEM turn is meant for the user"},
+            "addressed_reason": {"type": "string", "description": "Why, in a few words, in the user's language"},
             "suggestions": {
                 "type": "array",
                 "items": {
@@ -41,7 +50,7 @@ pub fn output_schema() -> Value {
                 }
             }
         },
-        "required": ["heard_language", "heard_translation", "suggestions"],
+        "required": ["heard_language", "heard_translation", "addressed_to_me", "addressed_reason", "suggestions"],
         "additionalProperties": false
     })
 }
@@ -75,10 +84,11 @@ pub fn format_transcript(turns: &[Turn]) -> String {
     turns
         .iter()
         .map(|t| {
-            let who = if t.speaker == Speaker::Me {
-                "ME"
-            } else {
-                "THEM"
+            let who = match (t.speaker, &t.name, &t.voice) {
+                (Speaker::Me, _, _) => "ME".to_string(),
+                (Speaker::Them, Some(n), _) => format!("THEM ({n})"),
+                (Speaker::Them, None, Some(v)) => format!("THEM (speaker {v})"),
+                (Speaker::Them, None, None) => "THEM".to_string(),
             };
             match &t.language {
                 Some(l) => format!("{who} [{l}]: {}", t.text),
@@ -106,6 +116,16 @@ pub fn build_user_message(turns: &[Turn], s: &Settings) -> String {
         "My language (for translations and meanings): {my_lang}"
     ));
     lines.push(format!("Reply language: {reply_lang}"));
+    if !s.my_name.trim().is_empty() {
+        lines.push(format!(
+            "My name (what people call me): {}",
+            s.my_name.trim()
+        ));
+    }
+    lines.push(format!(
+        "Only suggest when addressed to me: {}",
+        if s.only_when_addressed { "yes" } else { "no" }
+    ));
     lines.push(format!("Tone: {tone}"));
     lines.push(format!("Number of reply options: {n}"));
     lines.push(String::new());
@@ -146,6 +166,8 @@ mod tests {
             text: text.into(),
             language: Some(lang.into()),
             translation: None,
+            voice: None,
+            name: None,
         }
     }
 
@@ -165,6 +187,8 @@ mod tests {
         assert!(m.contains("Reply language: same as THEM"));
         assert!(m.contains("My language (for translations and meanings): Tiếng Việt"));
         assert!(m.starts_with("About me and this call: Tôi là dev."));
+        assert!(m.contains("Only suggest when addressed to me: yes"));
+        assert!(!m.contains("My name"));
         assert_eq!(lang_name("ja-JP"), Some("日本語"));
     }
 
@@ -196,6 +220,26 @@ mod tests {
             Some("array") => check_strict(&node["items"]),
             _ => {}
         }
+    }
+
+    #[test]
+    fn group_call_lines_carry_names_or_voices() {
+        let mut a = turn(1, Speaker::Them, "Mai, any update?", "en");
+        a.voice = Some("2".into());
+        a.name = Some("Tanaka".into());
+        let mut b = turn(2, Speaker::Them, "Hoang?", "en");
+        b.voice = Some("3".into());
+        let t = format_transcript(&[a, b]);
+        assert!(t.contains("THEM (Tanaka) [en]: Mai, any update?"));
+        assert!(t.contains("THEM (speaker 3) [en]: Hoang?"));
+        let s = Settings {
+            my_name: "Hoàng".into(),
+            only_when_addressed: false,
+            ..Settings::default()
+        };
+        let m = build_user_message(&[], &s);
+        assert!(m.contains("My name (what people call me): Hoàng"));
+        assert!(m.contains("Only suggest when addressed to me: no"));
     }
 
     #[test]

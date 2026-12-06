@@ -213,6 +213,26 @@ body.listening .strip select, body.listening #btnRefresh, body.listening .mini-s
 .turn .tr { font-size: 15px; line-height: 23px; color: var(--on); padding-left: 10px; border-left: 2px solid var(--primary); }
 .turn.me .tr { border-left-color: var(--outline-strong); font-size: 13px; line-height: 20px; color: var(--on-var); }
 .turn.them:not(:has(.tr)) .text { font-size: 15px; line-height: 23px; color: var(--on); }
+/* One colour per voice in group calls. */
+.turn.them { --vc: var(--primary); }
+.turn.v2 { --vc: #60c5ff; }
+.turn.v3 { --vc: #f472b6; }
+.turn.v4 { --vc: #34d399; }
+.turn.v5 { --vc: #c4a1ff; }
+.turn.v6 { --vc: #fb923c; }
+[data-theme="light"] .turn.v2 { --vc: #00658e; }
+[data-theme="light"] .turn.v3 { --vc: #b0306f; }
+[data-theme="light"] .turn.v4 { --vc: #0b835c; }
+[data-theme="light"] .turn.v5 { --vc: #6b4fb8; }
+[data-theme="light"] .turn.v6 { --vc: #b45309; }
+.turn.them .who b::before { background: var(--vc); }
+.turn.them .tr { border-left-color: var(--vc); }
+.voice-name { cursor: pointer; color: var(--vc); border-bottom: 1px dashed transparent; }
+.voice-name:hover { border-bottom-color: currentColor; }
+input.rename { height: 22px; width: 140px; padding: 0 6px; font-size: 12px; border-radius: 6px; }
+.turn.asked { border-color: var(--primary); }
+.ask-tag { font-size: 10.5px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--primary); color: var(--primary); font-weight: 600; }
+.suggestions.stale .card { opacity: .55; }
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 .suggestions { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }

@@ -53,7 +53,7 @@ pub fn clear_conversation(core: Core) {
 
 #[tauri::command]
 pub fn suggest_now(core: Core) {
-    core.inner().request_suggestions();
+    core.inner().request_suggestions(true);
 }
 
 #[tauri::command]
@@ -79,4 +79,9 @@ pub fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
 #[tauri::command]
 pub fn set_window_size(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
     super::window::resize(&app, width, height)
+}
+
+#[tauri::command]
+pub fn rename_speaker(core: Core, voice: String, name: String) {
+    core.rename_speaker(&voice, &name);
 }

@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { $, el } from '../dom.js';
 import { langLabel } from '../languages.js';
 import { showSuggestions } from './compact.js';
+import { markAddressed } from './transcript.js';
 
 const EMPTY = 'Gợi ý sẽ hiện ở đây sau khi người kia nói xong.';
 
@@ -26,6 +27,14 @@ function copyButton(text) {
 }
 
 export function renderSuggestions(result) {
+  markAddressed(result.turn_id, result.addressed_to_me, result.addressed_reason);
+  if (!result.suggestions.length) {
+    // Not meant for the user: keep the previous replies, say why.
+    $('suggestStatus').textContent = `· không hỏi bạn${result.addressed_reason ? ': ' + result.addressed_reason : ''}`;
+    $('suggestions').classList.add('stale');
+    return false;
+  }
+  $('suggestions').classList.remove('stale');
   $('suggestStatus').textContent = result.heard_language ? `· cho câu ${langLabel(result.heard_language)}` : '';
   const box = $('suggestions');
   box.innerHTML = '';
@@ -42,6 +51,7 @@ export function renderSuggestions(result) {
     box.append(card);
   });
   showSuggestions(result.suggestions);
+  return true;
 }
 
 export function showThinking() {
@@ -55,6 +65,7 @@ export function clearStatus() {
 
 export function resetSuggestions() {
   $('suggestions').innerHTML = '';
+  $('suggestions').classList.remove('stale');
   $('suggestions').append(el('p', 'empty', EMPTY));
   clearStatus();
   showSuggestions([]);

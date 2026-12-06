@@ -10,6 +10,9 @@ import { setStatus } from './views/status.js';
 import { clearStatus, initSuggestionKeys, renderSuggestions, showThinking } from './views/suggestions.js';
 import { renderTranscript } from './views/transcript.js';
 
+let lastSnapshot = null;
+const rerenderTranscript = () => lastSnapshot && renderTranscript(lastSnapshot, isListening());
+
 const liveOrIdle = () => setStatus(isListening() ? 'live' : 'idle');
 
 async function main() {
@@ -19,9 +22,14 @@ async function main() {
   initCompact();
   initSuggestionKeys();
 
-  await events.onTranscript((snap) => renderTranscript(snap, isListening()));
+  await events.onTranscript((snap) => { lastSnapshot = snap; renderTranscript(snap, isListening()); });
   await events.onSuggestLoading(() => { showThinking(); setStatus('thinking'); });
-  await events.onSuggestResult((r) => { showError(null); renderSuggestions(r); liveOrIdle(); });
+  await events.onSuggestResult((r) => {
+    showError(null);
+    renderSuggestions(r);
+    liveOrIdle();
+    rerenderTranscript();
+  });
   await events.onSuggestError((msg) => { clearStatus(); showError(msg); liveOrIdle(); });
   await events.onSessionError((msg) => { showError(msg); setStatus('error'); });
   await events.onSessionState((on) => { if (!on && isListening()) setListening(false); });

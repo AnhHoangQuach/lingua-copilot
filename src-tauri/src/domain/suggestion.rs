@@ -14,5 +14,19 @@ pub struct Suggestion {
 pub struct SuggestResult {
     pub heard_language: String,
     pub heard_translation: String,
+    /// Whether the latest turn was meant for the user (a question to them,
+    /// their name, a request for their input). Older models may leave it out.
+    #[serde(default = "yes")]
+    pub addressed_to_me: bool,
+    /// Short why, in the user's language, e.g. "Tanaka hỏi Mai".
+    #[serde(default)]
+    pub addressed_reason: String,
     pub suggestions: Vec<Suggestion>,
+    /// The turn this answers; set by the app, not by the model.
+    #[serde(default)]
+    pub turn_id: u64,
+}
+
+fn yes() -> bool {
+    true
 }

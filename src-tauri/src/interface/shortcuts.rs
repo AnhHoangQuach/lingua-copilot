@@ -27,7 +27,7 @@ pub fn plugin() -> TauriPlugin<Wry> {
                 window::toggle_main(app);
             } else if shortcut == &suggest {
                 if let Some(core) = app.try_state::<Arc<Copilot>>() {
-                    core.inner().request_suggestions();
+                    core.inner().request_suggestions(true);
                 }
             }
         })

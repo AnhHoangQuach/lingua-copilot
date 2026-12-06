@@ -17,7 +17,7 @@ export function showLatestThem(t) {
   box.innerHTML = '';
   if (!t) { box.append(el('p', 'empty', 'Câu mới nhất của người kia sẽ hiện ở đây.')); return; }
   const who = el('div', 'who');
-  who.append(el('span', '', `Người kia${t.language ? ' · ' + langLabel(t.language) : ''}${t.live ? ' · đang nói' : ''}`), el('span', 'mono', t.time || ''));
+  who.append(el('span', '', `${t.who || 'Người kia'}${t.language ? ' · ' + langLabel(t.language) : ''}${t.live ? ' · đang nói' : ''}`), el('span', 'mono', t.time || ''));
   box.append(who, el('div', 'text', t.text));
   if (t.translation) box.append(el('div', 'tr', t.translation));
 }

@@ -10,6 +10,8 @@ pub struct TokenBatch {
     pub interim_text: String,
     pub interim_translation: String,
     pub language: Option<String>,
+    /// Voice label from speaker diarization ("1", "2", ...), when it is on.
+    pub voice: Option<String>,
     /// The speaker paused: the utterance is complete.
     pub endpoint: bool,
 }

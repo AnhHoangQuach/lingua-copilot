@@ -40,6 +40,11 @@ pub struct Settings {
     pub tone: String,
     pub num_suggestions: u8,
     pub auto_suggest: bool,
+    /// Names people call the user by, e.g. "Hoàng, Hoang". Helps tell
+    /// whether a question in a group call is meant for them.
+    pub my_name: String,
+    /// In group calls, only show suggestions when a turn is meant for the user.
+    pub only_when_addressed: bool,
     pub always_on_top: bool,
     pub hide_from_screen_share: bool,
 }
@@ -62,6 +67,8 @@ impl Default for Settings {
             tone: "tự nhiên, lịch sự".into(),
             num_suggestions: 3,
             auto_suggest: true,
+            my_name: String::new(),
+            only_when_addressed: true,
             always_on_top: true,
             hide_from_screen_share: true,
         }

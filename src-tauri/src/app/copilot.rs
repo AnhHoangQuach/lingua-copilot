@@ -106,11 +106,13 @@ impl Copilot {
                     api_key: settings.soniox_key.clone(),
                     language_hints: settings.their_languages.clone(),
                     translate_to: Some(settings.my_language.clone()),
+                    diarize: true,
                 },
                 Speaker::Me => StreamOptions {
                     api_key: settings.soniox_key.clone(),
                     language_hints: vec![settings.my_language.clone()],
                     translate_to: None,
+                    diarize: false,
                 },
             };
             let me = Arc::downgrade(self);
@@ -158,6 +160,12 @@ impl Copilot {
         self.publish_transcript();
     }
 
+    /// Name one of the other voices ("2" -> "Tanaka") for this session.
+    pub fn rename_speaker(&self, voice: &str, name: &str) {
+        self.conversation.lock().unwrap().rename(voice, name);
+        self.publish_transcript();
+    }
+
     fn on_speech(self: &Arc<Self>, speaker: Speaker, ev: SpeechEvent) {
         let committed = match ev {
             SpeechEvent::Update(batch) => self.conversation.lock().unwrap().handle(speaker, &batch),
@@ -173,10 +181,8 @@ impl Copilot {
             SpeechEvent::Closed => return,
         };
         self.publish_transcript();
-        if let Some(turn) = committed {
-            if turn.speaker == Speaker::Them && self.settings().auto_suggest {
-                self.request_suggestions();
-            }
+        if committed.iter().any(|t| t.speaker == Speaker::Them) && self.settings().auto_suggest {
+            self.request_suggestions(false);
         }
     }
 
@@ -206,17 +212,27 @@ impl Copilot {
     }
 
     /// Ask for replies to the latest turns; a newer request cancels the one in flight.
-    pub fn request_suggestions(self: &Arc<Self>) {
+    /// `asked` is true when the user asked (button or shortcut): then replies
+    /// come even if the turn was not meant for them.
+    pub fn request_suggestions(self: &Arc<Self>, asked: bool) {
         let turns: Vec<Turn> = self.conversation.lock().unwrap().recent(CONTEXT_TURNS);
-        if !turns.iter().any(|t| t.speaker == Speaker::Them) {
+        let Some(last_them) = turns.iter().rev().find(|t| t.speaker == Speaker::Them) else {
             return;
+        };
+        let turn_id = last_them.id;
+        let mut settings = self.settings();
+        if asked {
+            settings.only_when_addressed = false;
         }
-        let settings = self.settings();
         self.deps.presenter.suggest_loading();
         let me = self.clone();
         let task = self.deps.runtime.spawn(async move {
             match me.deps.suggester.suggest(&turns, &settings).await {
-                Ok(result) => {
+                Ok(mut result) => {
+                    result.turn_id = turn_id;
+                    if settings.only_when_addressed && !result.addressed_to_me {
+                        result.suggestions.clear();
+                    }
                     me.conversation
                         .lock()
                         .unwrap()
@@ -291,19 +307,32 @@ mod tests {
         }
     }
 
+    /// Records calls; answers "not for you" when `not_addressed` is set.
     #[derive(Default)]
-    struct FakeSuggester(Mutex<Vec<usize>>);
+    struct FakeSuggester {
+        calls: Mutex<Vec<usize>>,
+        only_when_addressed: Mutex<Vec<bool>>,
+        not_addressed: std::sync::atomic::AtomicBool,
+    }
     impl ReplySuggester for FakeSuggester {
         fn suggest<'a>(
             &'a self,
             turns: &'a [Turn],
-            _: &'a Settings,
+            settings: &'a Settings,
         ) -> BoxFuture<'a, Result<SuggestResult, String>> {
-            self.0.lock().unwrap().push(turns.len());
-            Box::pin(async {
+            self.calls.lock().unwrap().push(turns.len());
+            self.only_when_addressed
+                .lock()
+                .unwrap()
+                .push(settings.only_when_addressed);
+            let addressed = !self.not_addressed.load(std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async move {
                 Ok(SuggestResult {
                     heard_language: "en".into(),
                     heard_translation: "Xin chào".into(),
+                    addressed_to_me: addressed,
+                    addressed_reason: String::new(),
+                    turn_id: 0,
                     suggestions: vec![Suggestion {
                         intent: "chào".into(),
                         reply: "Hi!".into(),
@@ -340,7 +369,8 @@ mod tests {
             self.log("loading");
         }
         fn suggest_result(&self, r: &SuggestResult) {
-            self.log(format!("result:{}", r.suggestions[0].reply));
+            let first = r.suggestions.first().map_or("none", |x| x.reply.as_str());
+            self.log(format!("result:{first}:turn{}", r.turn_id));
         }
         fn suggest_error(&self, m: &str) {
             self.log(format!("suggest-error:{m}"));
@@ -426,8 +456,8 @@ mod tests {
         (h.stt.0.lock().unwrap()[0])(said("Hello there"));
         settle().await;
 
-        assert_eq!(*h.suggester.0.lock().unwrap(), vec![1]);
-        assert!(h.presenter.has("result:Hi!"));
+        assert_eq!(*h.suggester.calls.lock().unwrap(), vec![1]);
+        assert!(h.presenter.has("result:Hi!:turn1"));
     }
 
     #[tokio::test]
@@ -439,7 +469,7 @@ mod tests {
             .unwrap();
         (h.stt.0.lock().unwrap()[1])(said("Xin chào"));
         settle().await;
-        assert!(h.suggester.0.lock().unwrap().is_empty());
+        assert!(h.suggester.calls.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
@@ -452,11 +482,11 @@ mod tests {
             .unwrap();
         (h.stt.0.lock().unwrap()[0])(said("Hello"));
         settle().await;
-        assert!(h.suggester.0.lock().unwrap().is_empty());
+        assert!(h.suggester.calls.lock().unwrap().is_empty());
 
-        h.copilot.request_suggestions();
+        h.copilot.request_suggestions(true);
         settle().await;
-        assert_eq!(h.suggester.0.lock().unwrap().len(), 1);
+        assert_eq!(h.suggester.calls.lock().unwrap().len(), 1);
     }
 
     #[tokio::test]
@@ -464,7 +494,7 @@ mod tests {
         let h = harness("key");
         let r = h.copilot.try_provider(Settings::default()).await.unwrap();
         assert_eq!(r.suggestions[0].reply, "Hi!");
-        assert_eq!(*h.suggester.0.lock().unwrap(), vec![1]);
+        assert_eq!(*h.suggester.calls.lock().unwrap(), vec![1]);
         assert!(!h.presenter.has("transcript"));
         assert_eq!(
             h.copilot
@@ -484,5 +514,47 @@ mod tests {
             .unwrap();
         (h.stt.0.lock().unwrap()[0])(SpeechEvent::Error("boom".into()));
         assert!(h.presenter.has("session-error:[Người kia] boom"));
+    }
+
+    #[tokio::test]
+    async fn turns_for_someone_else_get_no_replies_unless_asked() {
+        let h = harness("key");
+        h.suggester
+            .not_addressed
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        h.copilot
+            .start_listening("system".into(), None)
+            .await
+            .unwrap();
+        (h.stt.0.lock().unwrap()[0])(said("Mai, can you share your screen?"));
+        settle().await;
+        assert!(h.presenter.has("result:none:turn1"));
+
+        // The user pressed "suggest": replies come anyway.
+        h.copilot.request_suggestions(true);
+        settle().await;
+        assert!(h.presenter.has("result:Hi!:turn1"));
+        assert_eq!(
+            *h.suggester.only_when_addressed.lock().unwrap(),
+            vec![true, false]
+        );
+    }
+
+    #[tokio::test]
+    async fn names_given_to_voices_reach_the_transcript() {
+        let h = harness("key");
+        h.copilot
+            .start_listening("system".into(), None)
+            .await
+            .unwrap();
+        (h.stt.0.lock().unwrap()[0])(SpeechEvent::Update(TokenBatch {
+            final_text: "Hello".into(),
+            voice: Some("2".into()),
+            endpoint: true,
+            ..TokenBatch::default()
+        }));
+        h.copilot.rename_speaker("2", "Tanaka");
+        let turns = h.copilot.conversation.lock().unwrap().recent(5);
+        assert_eq!(turns[0].name.as_deref(), Some("Tanaka"));
     }
 }

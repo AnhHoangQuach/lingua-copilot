@@ -26,6 +26,7 @@ pub fn config_message(
     sample_rate: u32,
     language_hints: &[String],
     translate_to: Option<&str>,
+    diarize: bool,
 ) -> Value {
     let mut cfg = json!({
         // Deprecated in favour of the Authorization header (sent too); kept for older servers.
@@ -38,6 +39,9 @@ pub fn config_message(
         "enable_endpoint_detection": true,
         "max_endpoint_delay_ms": 1000,
     });
+    if diarize {
+        cfg["enable_speaker_diarization"] = json!(true);
+    }
     if !language_hints.is_empty() {
         cfg["language_hints"] = json!(language_hints);
     }
@@ -47,8 +51,17 @@ pub fn config_message(
     cfg
 }
 
-/// Split one Soniox response into final/interim original and translated text.
-pub fn parse_response(text: &str) -> Option<Result<TokenBatch, String>> {
+fn voice_of(t: &Value) -> Option<String> {
+    match &t["speaker"] {
+        Value::String(s) if !s.is_empty() => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+/// Split one Soniox response into final/interim original and translated text,
+/// one batch per voice when diarization labels the words.
+pub fn parse_response(text: &str) -> Option<Result<Vec<TokenBatch>, String>> {
     let v: Value = serde_json::from_str(text).ok()?;
     if let Some(code) = v.get("error_code") {
         let msg = v["error_message"].as_str().unwrap_or("lỗi không rõ");
@@ -60,20 +73,31 @@ pub fn parse_response(text: &str) -> Option<Result<TokenBatch, String>> {
         }));
     }
     let tokens = v["tokens"].as_array()?;
-    let mut b = TokenBatch::default();
+    let mut batches = vec![TokenBatch::default()];
     for t in tokens {
         let word = t["text"].as_str().unwrap_or_default();
         let is_final = t["is_final"].as_bool().unwrap_or(false);
         if word == END_TOKEN {
-            b.endpoint = true;
+            batches.last_mut().unwrap().endpoint = true;
             continue;
         }
         let translated = t["translation_status"].as_str() == Some("translation");
         if !translated {
+            let voice = voice_of(t);
+            let b = batches.last().unwrap();
+            let has_words = !(b.final_text.is_empty() && b.interim_text.is_empty());
+            if voice.is_some() && b.voice.is_some() && voice != b.voice && has_words {
+                batches.push(TokenBatch::default());
+            }
+            let b = batches.last_mut().unwrap();
+            if b.voice.is_none() {
+                b.voice = voice;
+            }
             if let Some(l) = t["language"].as_str() {
                 b.language = Some(l.to_string());
             }
         }
+        let b = batches.last_mut().unwrap();
         let target = match (translated, is_final) {
             (false, true) => &mut b.final_text,
             (false, false) => &mut b.interim_text,
@@ -82,7 +106,7 @@ pub fn parse_response(text: &str) -> Option<Result<TokenBatch, String>> {
         };
         target.push_str(word);
     }
-    Some(Ok(b))
+    Some(Ok(batches))
 }
 
 /// Adapter for the `SpeechToText` port, backed by the Soniox real-time API.
@@ -115,6 +139,7 @@ fn open(
         api_key,
         language_hints,
         translate_to,
+        diarize,
     } = opts;
     let (tx, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
     runtime.spawn(async move {
@@ -141,6 +166,7 @@ fn open(
             SAMPLE_RATE,
             &language_hints,
             translate_to.as_deref(),
+            diarize,
         );
         if sink.send(Message::Text(cfg.to_string())).await.is_err() {
             return on_event(SpeechEvent::Error(
@@ -166,7 +192,7 @@ fn open(
                     Some(Ok(Message::Text(t))) => {
                         let finished = t.contains("\"finished\":true") || t.contains("\"finished\": true");
                         match parse_response(&t) {
-                            Some(Ok(batch)) => on_event(SpeechEvent::Update(batch)),
+                            Some(Ok(batches)) => batches.into_iter().for_each(|b| on_event(SpeechEvent::Update(b))),
                             Some(Err(e)) => { on_event(SpeechEvent::Error(e)); break; }
                             None => {}
                         }
@@ -201,12 +227,35 @@ mod tests {
             {"text":"<end>","is_final":true},
             {"text":"で","is_final":false,"language":"ja","translation_status":"original"}
         ]}"#;
-        let b = parse_response(m).unwrap().unwrap();
+        let all = parse_response(m).unwrap().unwrap();
+        assert_eq!(all.len(), 1);
+        let b = &all[0];
         assert_eq!(b.final_text, "お仕事は？");
         assert_eq!(b.final_translation, "Bạn làm nghề gì?");
         assert_eq!(b.interim_text, "で");
         assert_eq!(b.language.as_deref(), Some("ja"));
         assert!(b.endpoint);
+        assert_eq!(b.voice, None);
+    }
+
+    #[test]
+    fn splits_batches_by_voice() {
+        let m = r#"{"tokens":[
+            {"text":"Thanks.","is_final":true,"speaker":"1","translation_status":"original"},
+            {"text":"Cảm ơn.","is_final":true,"speaker":"1","translation_status":"translation"},
+            {"text":" Mai,","is_final":true,"speaker":"2","translation_status":"original"},
+            {"text":" any","is_final":false,"speaker":"2","translation_status":"original"},
+            {"text":"<end>","is_final":true}
+        ]}"#;
+        let all = parse_response(m).unwrap().unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].voice.as_deref(), Some("1"));
+        assert_eq!(all[0].final_translation, "Cảm ơn.");
+        assert!(!all[0].endpoint);
+        assert_eq!(all[1].voice.as_deref(), Some("2"));
+        assert_eq!(all[1].final_text, " Mai,");
+        assert_eq!(all[1].interim_text, " any");
+        assert!(all[1].endpoint);
     }
 
     #[test]
@@ -219,13 +268,14 @@ mod tests {
 
     #[test]
     fn config_has_translation_and_format() {
-        let c = config_message("k", 16000, &["ja".into()], Some("vi"));
+        let c = config_message("k", 16000, &["ja".into()], Some("vi"), true);
+        assert_eq!(c["enable_speaker_diarization"], true);
         assert_eq!(c["model"], MODEL);
         assert_eq!(c["audio_format"], "pcm_s16le");
         assert_eq!(c["translation"]["target_language"], "vi");
         assert_eq!(c["language_hints"][0], "ja");
-        assert!(config_message("k", 16000, &[], None)
-            .get("translation")
-            .is_none());
+        let plain = config_message("k", 16000, &[], None, false);
+        assert!(plain.get("translation").is_none());
+        assert!(plain.get("enable_speaker_diarization").is_none());
     }
 }
