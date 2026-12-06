@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+    <title>Lingua Copilot</title>
+  <link rel="stylesheet" href="styles/app.css" />
+</head>
+<body>
+  <header class="bar">
+    <div class="brand"><span id="statusDot" class="dot"></span><strong>Lingua Copilot</strong></div>
+    <div class="bar-actions">
+      <button id="btnSettings" class="icon" title="Cài đặt">⚙</button>
+    </div>
+  </header>
+
+  <main id="viewMain">
+    <section id="setupPanel" class="panel">
+      <label class="field">
+        <span>Nghe người bên kia từ</span>
+        <div class="row-inline"><select id="themSource"></select><button id="btnRefresh" class="icon" title="Làm mới danh sách">↻</button></div>
+        <small id="themHint" class="hint"></small>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="useMic" />
+        <span>Nghe cả micro của tôi (giúp gợi ý bám sát những gì tôi đã nói)</span>
+      </label>
+      <label class="field" id="micField" hidden>
+        <span>Micro</span>
+        <select id="micSource"></select>
+      </label>
+      <small class="hint">Nên dùng tai nghe để micro không thu lại tiếng của người kia.</small>
+    </section>
+
+    <div class="controls">
+      <button id="btnStart" class="primary">Bắt đầu nghe</button>
+      <button id="btnSuggest" disabled title="Ctrl/Cmd + Shift + Enter">Gợi ý ngay</button>
+      <button id="btnClear" class="ghost" title="Xoá hội thoại">Xoá</button>
+    </div>
+
+    <div id="errorBox" class="error" hidden></div>
+
+    <section class="panel transcript-panel">
+      <h2>Hội thoại</h2>
+      <div id="transcript" class="transcript"><p class="empty">Bấm "Bắt đầu nghe" khi cuộc gọi bắt đầu.</p></div>
+      <div id="liveThem" class="live" hidden></div>
+    </section>
+
+    <section class="panel">
+      <h2>Gợi ý trả lời <span id="suggestStatus" class="muted"></span></h2>
+      <div id="suggestions" class="suggestions"><p class="empty">Gợi ý sẽ hiện ở đây sau khi người kia nói xong.</p></div>
+    </section>
+  </main>
+
+  <main id="viewSettings" hidden>
+    <form id="settingsForm" class="panel settings">
+      <h2>Cài đặt</h2>
+      <label class="field"><span>Soniox API key (nhận dạng giọng nói và dịch trực tiếp)</span>
+        <input type="password" name="sonioxKey" autocomplete="off" /></label>
+
+      <label class="field"><span>AI gợi ý câu trả lời</span>
+        <select name="provider" id="provider">
+          <option value="anthropic">Claude API (Anthropic key)</option>
+          <option value="openai_compatible">Model local (Ollama, LM Studio…) hoặc API kiểu OpenAI</option>
+          <option value="claude_code">Claude Code trên máy này (dùng gói Claude đã đăng nhập)</option>
+          <option value="codex">Codex trên máy này (dùng gói ChatGPT đã đăng nhập)</option>
+        </select></label>
+
+      <div class="provider-box" data-provider="anthropic">
+        <label class="field"><span>Anthropic API key</span>
+          <input type="password" name="anthropicKey" placeholder="sk-ant-..." autocomplete="off" /></label>
+        <label class="field"><span>Model Claude</span>
+          <select name="model">
+            <option value="claude-opus-5-5">Claude Opus 5.5 (chất lượng cao nhất)</option>
+            <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (nhanh hơn)</option>
+            <option value="claude-haiku-5-5">Claude Haiku 5.5 (nhanh nhất, rẻ nhất)</option>
+          </select></label>
+      </div>
+
+      <div class="provider-box" data-provider="openai_compatible" hidden>
+        <label class="field"><span>Địa chỉ API</span>
+          <input name="localBaseUrl" list="baseUrlPresets" placeholder="http://localhost:11434/v1" /></label>
+        <datalist id="baseUrlPresets">
+          <option value="http://localhost:11434/v1">Ollama</option>
+          <option value="http://localhost:1234/v1">LM Studio</option>
+          <option value="http://localhost:8080/v1">llama.cpp server</option>
+          <option value="https://api.openai.com/v1">OpenAI</option>
+        </datalist>
+        <label class="field"><span>Model</span>
+          <div class="row-inline">
+            <input name="localModel" list="localModels" placeholder="VD: qwen3:8b, gemma3:12b" />
+            <button type="button" id="btnModels" class="ghost icon" title="Tải danh sách model từ máy chủ">↻</button>
+          </div></label>
+        <datalist id="localModels"></datalist>
+        <label class="field"><span>API key (để trống với Ollama, LM Studio)</span>
+          <input type="password" name="localApiKey" autocomplete="off" /></label>
+        <small class="hint">Model 7–14B chạy tốt trên máy có 16 GB RAM. Model càng nhỏ gợi ý càng nhanh nhưng kém tự nhiên hơn.</small>
+      </div>
+
+      <div class="provider-box" data-provider="claude_code codex" hidden>
+        <label class="field"><span>Model (để trống để dùng mặc định của công cụ)</span>
+          <input name="cliModel" placeholder="VD: sonnet, haiku, gpt-5.5" /></label>
+        <small class="hint">Cần cài và đăng nhập công cụ trong Terminal trước (<code>claude</code> hoặc <code>codex</code>). Không cần API key, nhưng mỗi lần gợi ý chậm hơn vài giây vì phải khởi động công cụ.</small>
+      </div>
+
+      <div class="controls try-row">
+        <button type="button" id="btnTry" class="ghost">Thử AI này</button>
+        <span id="tryStatus" class="hint"></span>
+      </div>
+
+      <div class="row">
+        <label class="field"><span>Ngôn ngữ của tôi</span>
+          <select name="myLanguage" class="lang"></select></label>
+        <label class="field"><span>Trả lời bằng</span>
+          <select name="replyLanguage" class="lang lang-auto"></select></label>
+      </div>
+      <label class="field"><span>Người kia thường nói (mã ngôn ngữ, cách nhau dấu phẩy, để trống nếu không rõ)</span>
+        <input name="theirLanguages" placeholder="ja, en" /></label>
+      <label class="field"><span>Bối cảnh (tôi là ai, cuộc gọi về chuyện gì)</span>
+        <textarea name="persona" rows="3" placeholder="VD: Tôi là kỹ sư phần mềm, đang phỏng vấn với công ty Nhật cho vị trí backend."></textarea></label>
+      <div class="row">
+        <label class="field"><span>Giọng điệu</span>
+          <input name="tone" placeholder="tự nhiên, lịch sự" /></label>
+        <label class="field small"><span>Số gợi ý</span>
+          <input name="numSuggestions" type="number" min="1" max="5" /></label>
+      </div>
+      <label class="check"><input type="checkbox" name="autoSuggest" /><span>Tự gợi ý mỗi khi người kia nói xong</span></label>
+      <label class="check"><input type="checkbox" name="alwaysOnTop" /><span>Luôn nổi trên các cửa sổ khác</span></label>
+      <label class="check"><input type="checkbox" name="hideFromScreenShare" /><span>Ẩn cửa sổ này khi chia sẻ màn hình (Windows, macOS)</span></label>
+      <div class="controls">
+        <button type="submit" class="primary">Lưu</button>
+        <button type="button" id="btnBack" class="ghost">Quay lại</button>
+      </div>
+      <small class="hint">Key được mã hoá bằng kho khoá của hệ điều hành và chỉ lưu trên máy này.</small>
+    </form>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
