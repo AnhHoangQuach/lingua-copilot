@@ -31,7 +31,11 @@ async function main() {
     rerenderTranscript();
   });
   await events.onSuggestError((msg) => { clearStatus(); showError(msg); liveOrIdle(); });
-  await events.onSessionError((msg) => { showError(msg); setStatus('error'); });
+  await events.onSessionError((msg) => {
+    if (!msg) { showError(null); liveOrIdle(); return; } // the problem cleared
+    showError(msg);
+    setStatus(/nối lại/.test(msg) ? 'thinking' : 'error', /nối lại/.test(msg) ? 'Đang nối lại' : undefined);
+  });
   await events.onSessionState((on) => { if (!on && isListening()) setListening(false); });
 
   await initSettings();

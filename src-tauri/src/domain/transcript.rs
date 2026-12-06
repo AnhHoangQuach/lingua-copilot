@@ -22,5 +22,9 @@ pub enum SpeechEvent {
     /// One response, already split into its parts.
     Update(TokenBatch),
     Error(String),
+    /// The connection dropped; retrying (attempt number).
+    Reconnecting(u32),
+    /// Back after a drop.
+    Reconnected,
     Closed,
 }

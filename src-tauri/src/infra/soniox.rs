@@ -149,92 +149,139 @@ impl SpeechToText for Soniox {
     }
 }
 
+/// How one connection ended.
+enum Outcome {
+    /// The app closed the stream and Soniox finished.
+    Finished,
+    /// Retrying will not help (bad key, no credit, bad settings).
+    Fatal(String),
+    /// The network dropped; `heard` says whether any result came back first.
+    Lost { reason: String, heard: bool },
+}
+
+const MAX_RETRIES: u32 = 5;
+
 /// Open the stream. Send PCM chunks into the returned sender; drop it to close.
+/// A dropped connection is retried a few times with backoff.
 fn open(
     runtime: &Handle,
     opts: StreamOptions,
     on_event: SpeechCallback,
 ) -> mpsc::UnboundedSender<Vec<u8>> {
-    let StreamOptions {
-        api_key,
-        language_hints,
-        translate_to,
-        diarize,
-        terms,
-        context_text,
-    } = opts;
     let (tx, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
     runtime.spawn(async move {
-        let mut request = match ws_url().into_client_request() {
-            Ok(r) => r,
-            Err(e) => return on_event(SpeechEvent::Error(e.to_string())),
-        };
-        if let Ok(h) = HeaderValue::from_str(&format!("Bearer {api_key}")) {
-            request.headers_mut().insert("Authorization", h);
-        }
-        let ws = match tokio_tungstenite::connect_async(request).await {
-            Ok((ws, _)) => ws,
-            Err(tokio_tungstenite::tungstenite::Error::Http(resp)) => {
-                return on_event(SpeechEvent::Error(format!(
-                    "Soniox từ chối kết nối (HTTP {}). Kiểm tra Soniox API key.",
-                    resp.status().as_u16()
-                )))
-            }
-            Err(e) => return on_event(SpeechEvent::Error(format!("Không kết nối được Soniox: {e}"))),
-        };
-        let (mut sink, mut stream) = ws.split();
-        let cfg = config_message(
-            &api_key,
-            SAMPLE_RATE,
-            &language_hints,
-            translate_to.as_deref(),
-            diarize,
-            &terms,
-            &context_text,
-        );
-        if sink.send(Message::Text(cfg.to_string())).await.is_err() {
-            return on_event(SpeechEvent::Error(
-                "Không gửi được cấu hình tới Soniox.".into(),
-            ));
-        }
-        let mut keepalive = tokio::time::interval(std::time::Duration::from_secs(15));
-        let mut ping_id: u64 = 0;
-        let mut closing = false;
+        let mut attempt = 0u32;
         loop {
-            tokio::select! {
-                chunk = rx.recv(), if !closing => match chunk {
-                    Some(bytes) => {
-                        if sink.send(Message::Binary(bytes)).await.is_err() { break; }
+            match connect_once(&opts, &mut rx, &on_event, attempt > 0).await {
+                Outcome::Finished => break,
+                Outcome::Fatal(msg) => {
+                    on_event(SpeechEvent::Error(msg));
+                    break;
+                }
+                Outcome::Lost { reason, heard } => {
+                    if heard {
+                        attempt = 0;
                     }
-                    None => {
-                        // Empty text frame ends the stream; keep reading until `finished`.
-                        closing = true;
-                        if sink.send(Message::Text(String::new())).await.is_err() { break; }
+                    attempt += 1;
+                    if attempt > MAX_RETRIES || rx.is_closed() {
+                        on_event(SpeechEvent::Error(reason));
+                        break;
                     }
-                },
-                msg = stream.next() => match msg {
-                    Some(Ok(Message::Text(t))) => {
-                        let finished = t.contains("\"finished\":true") || t.contains("\"finished\": true");
-                        match parse_response(&t) {
-                            Some(Ok(batches)) => batches.into_iter().for_each(|b| on_event(SpeechEvent::Update(b))),
-                            Some(Err(e)) => { on_event(SpeechEvent::Error(e)); break; }
-                            None => {}
-                        }
-                        if finished { break; }
-                    }
-                    Some(Ok(Message::Close(_))) | None => break,
-                    Some(Err(e)) => { on_event(SpeechEvent::Error(format!("Mất kết nối Soniox: {e}"))); break; }
-                    _ => {}
-                },
-                _ = keepalive.tick(), if !closing => {
-                    ping_id += 1;
-                    let _ = sink.send(Message::Text(json!({"type": "ping", "id": ping_id}).to_string())).await;
+                    on_event(SpeechEvent::Reconnecting(attempt));
+                    let wait = 1u64 << (attempt - 1).min(3);
+                    tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+                    // Audio from while we were away is stale: drop it.
+                    while rx.try_recv().is_ok() {}
                 }
             }
         }
         on_event(SpeechEvent::Closed);
     });
     tx
+}
+
+async fn connect_once(
+    opts: &StreamOptions,
+    rx: &mut mpsc::UnboundedReceiver<Vec<u8>>,
+    on_event: &SpeechCallback,
+    retry: bool,
+) -> Outcome {
+    let lost = |reason: String, heard: bool| Outcome::Lost { reason, heard };
+    let mut request = match ws_url().into_client_request() {
+        Ok(r) => r,
+        Err(e) => return Outcome::Fatal(e.to_string()),
+    };
+    if let Ok(h) = HeaderValue::from_str(&format!("Bearer {}", opts.api_key)) {
+        request.headers_mut().insert("Authorization", h);
+    }
+    let ws = match tokio_tungstenite::connect_async(request).await {
+        Ok((ws, _)) => ws,
+        Err(tokio_tungstenite::tungstenite::Error::Http(resp)) => {
+            let code = resp.status().as_u16();
+            let msg = format!("Soniox từ chối kết nối (HTTP {code}). Kiểm tra Soniox API key.");
+            return if code >= 500 { lost(msg, false) } else { Outcome::Fatal(msg) };
+        }
+        Err(e) => return lost(format!("Không kết nối được Soniox: {e}"), false),
+    };
+    let (mut sink, mut stream) = ws.split();
+    let cfg = config_message(
+        &opts.api_key,
+        SAMPLE_RATE,
+        &opts.language_hints,
+        opts.translate_to.as_deref(),
+        opts.diarize,
+        &opts.terms,
+        &opts.context_text,
+    );
+    if sink.send(Message::Text(cfg.to_string())).await.is_err() {
+        return lost("Không gửi được cấu hình tới Soniox.".into(), false);
+    }
+    if retry {
+        on_event(SpeechEvent::Reconnected);
+    }
+    let mut keepalive = tokio::time::interval(std::time::Duration::from_secs(15));
+    let mut ping_id: u64 = 0;
+    let mut closing = false;
+    let mut heard = false;
+    loop {
+        tokio::select! {
+            chunk = rx.recv(), if !closing => match chunk {
+                Some(bytes) => {
+                    if sink.send(Message::Binary(bytes)).await.is_err() {
+                        return lost("Mất kết nối Soniox.".into(), heard);
+                    }
+                }
+                None => {
+                    // Empty text frame ends the stream; keep reading until `finished`.
+                    closing = true;
+                    if sink.send(Message::Text(String::new())).await.is_err() { return Outcome::Finished; }
+                }
+            },
+            msg = stream.next() => match msg {
+                Some(Ok(Message::Text(t))) => {
+                    heard = true;
+                    let finished = t.contains("\"finished\":true") || t.contains("\"finished\": true");
+                    match parse_response(&t) {
+                        Some(Ok(batches)) => batches.into_iter().for_each(|b| on_event(SpeechEvent::Update(b))),
+                        Some(Err(e)) => return Outcome::Fatal(e),
+                        None => {}
+                    }
+                    if finished { return Outcome::Finished; }
+                }
+                Some(Ok(Message::Close(_))) | None => {
+                    return if closing { Outcome::Finished } else { lost("Soniox đóng kết nối.".into(), heard) };
+                }
+                Some(Err(e)) => {
+                    return if closing { Outcome::Finished } else { lost(format!("Mất kết nối Soniox: {e}"), heard) };
+                }
+                _ => {}
+            },
+            _ = keepalive.tick(), if !closing => {
+                ping_id += 1;
+                let _ = sink.send(Message::Text(json!({"type": "ping", "id": ping_id}).to_string())).await;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -304,5 +351,55 @@ mod tests {
         assert!(plain.get("context").is_none());
         assert!(plain.get("translation").is_none());
         assert!(plain.get("enable_speaker_diarization").is_none());
+    }
+
+    /// A fake Soniox that drops the first connection and answers on the second.
+    #[tokio::test]
+    async fn reconnects_after_a_dropped_connection() {
+        use std::sync::Mutex;
+        use tokio::net::TcpListener;
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            // First connection: read the config, then hang up.
+            let (s, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(s).await.unwrap();
+            let _ = ws.next().await;
+            drop(ws);
+            // Second: send one finished turn.
+            let (s, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(s).await.unwrap();
+            let _ = ws.next().await;
+            let msg = r#"{"tokens":[{"text":"Hi","is_final":true,"translation_status":"original"},{"text":"<end>","is_final":true}]}"#;
+            ws.send(Message::Text(msg.into())).await.unwrap();
+            let _ = ws.next().await;
+        });
+        std::env::set_var("LINGUA_STT_URL", format!("ws://{addr}"));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        let opts = StreamOptions {
+            api_key: "k".into(),
+            language_hints: vec![],
+            translate_to: None,
+            diarize: false,
+            terms: vec![],
+            context_text: String::new(),
+        };
+        let tx = open(
+            &Handle::current(),
+            opts,
+            Box::new(move |ev| log.lock().unwrap().push(format!("{ev:?}"))),
+        );
+        for _ in 0..60 {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            if seen.lock().unwrap().iter().any(|e| e.contains("Hi")) {
+                break;
+            }
+        }
+        drop(tx);
+        let seen = seen.lock().unwrap().join(" | ");
+        assert!(seen.contains("Reconnecting(1)"), "{seen}");
+        assert!(seen.contains("Reconnected"), "{seen}");
+        assert!(seen.contains("final_text: \"Hi\""), "{seen}");
     }
 }

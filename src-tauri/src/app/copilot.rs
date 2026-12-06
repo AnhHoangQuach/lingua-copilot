@@ -182,6 +182,14 @@ impl Copilot {
                 self.deps.presenter.session_error(&format!("[{who}] {msg}"));
                 return;
             }
+            SpeechEvent::Reconnecting(n) => {
+                self.deps.presenter.session_error(&format!(
+                    "Mất kết nối nhận dạng giọng nói, đang nối lại (lần {n})..."
+                ));
+                return;
+            }
+            // An empty message tells the UI the problem is gone.
+            SpeechEvent::Reconnected => return self.deps.presenter.session_error(""),
             SpeechEvent::Closed => return,
         };
         self.publish_transcript();

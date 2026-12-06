@@ -76,6 +76,7 @@ pub trait Presenter: Send + Sync {
     fn suggest_loading(&self);
     fn suggest_result(&self, result: &SuggestResult);
     fn suggest_error(&self, message: &str);
+    /// A listening problem to show; an empty message clears it.
     fn session_error(&self, message: &str);
     fn session_state(&self, listening: bool);
     fn apply_window_prefs(&self, settings: &Settings);
